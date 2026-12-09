@@ -1,0 +1,44 @@
+{
+  "buildCommand": "cd web && npm run build",
+  "installCommand": "npm install && cd web && npm install",
+  "outputDirectory": "web/dist",
+  "framework": "vite",
+  "rewrites": [
+    {
+      "source": "/api/ingestion/credentials",
+      "destination": "/api/vault?action=ingestion-credentials"
+    },
+    {
+      "source": "/api/team",
+      "destination": "/api/vault?action=team"
+    },
+    {
+      "source": "/api/leads/enrich",
+      "destination": "/api/leads/import.js?action=enrich"
+    },
+    {
+      "source": "/api/leads/upload",
+      "destination": "/api/leads/import.js?action=upload"
+    },
+    {
+      "source": "/api/leads/stage-preview",
+      "destination": "/api/leads/import.js?action=stage-preview"
+    },
+    {
+      "source": "/api/leads/ingest",
+      "destination": "/api/leads/import.js?action=ingest"
+    },
+    {
+      "source": "/api/leads/rollback",
+      "destination": "/api/leads/import.js?action=rollback"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/$1"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+name: Community Edition
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - 'release/community-edition-*'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/supabase/postgres:17.11.0.006
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 4s
+          --health-retries 15
+        ports:
+          - 5432
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - name: Select release source
+        id: release
+        run: |
+          directory="$GITHUB_WORKSPACE"
+          if [ -f scripts/build-public-snapshot.mjs ]; then
+            directory="$RUNNER_TEMP/sellspace-community"
+            node scripts/build-public-snapshot.mjs --out "$directory"
+          fi
+          echo "directory=$directory" >> "$GITHUB_OUTPUT"
+      - name: Verify the release source
+        working-directory: ${{ steps.release.outputs.directory }}
+        run: |
+          npm ci
+          npm ci --prefix web
+          npm run test:api
+          npm run lint --prefix web
+          npm run build --prefix web
+          npm run test:seo --prefix web
+          npm run validate:imports --prefix web
+          npm audit --audit-level=high
+          npm audit --prefix web --audit-level=high
+      - name: Verify database isolation and team transactions
+        working-directory: ${{ steps.release.outputs.directory }}
+        env:
+          RLS_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+        run: npm run test:rls
+      - name: Verify the browser workflow
+        working-directory: ${{ steps.release.outputs.directory }}/web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e

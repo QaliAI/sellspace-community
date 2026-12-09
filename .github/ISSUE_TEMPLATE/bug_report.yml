@@ -1,0 +1,24 @@
+name: Bug report
+description: A defect in SellSpace Community Edition
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: Describe the operator workflow and the actual result.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Version or commit
+      placeholder: v0.1.0 or git SHA
+  - type: textarea
+    attributes:
+      label: Environment
+      description: Node version, database, and whether demo mode was on. Do not paste secrets or customer data.

@@ -1,0 +1,116 @@
+# Installing SellSpace Community Edition
+
+SellSpace has two parts: a React frontend (`web/`) and serverless API handlers (`api/`), backed by a Supabase project (Postgres, Auth and the REST API). The Vite dev server alone runs the frontend only; sign-up, workspace provisioning, CSV import, lead intake and credential storage all need the API handlers too.
+
+You do not need a SellSpace account, our Supabase project, our analytics or our Stripe account. Every service below is one you run or sign up for yourself.
+
+## Requirements
+
+- Node.js 22 or 24 and npm 10 or 11 (checked with Node 24.14.0 and npm 11.9.0)
+- Either Docker (path A) or your own Supabase project (path B)
+
+```bash
+npm ci
+npm ci --prefix web
+```
+
+## Path A: everything on your machine (Docker)
+
+This is the path the end-to-end test uses. It was run on 17 November 2026: sign-up, workspace provisioning, setup, lead creation, stage change, task, note and tour booking all persisted across a reload and a fresh sign-in, and a second workspace could not see the first.
+
+```bash
+npm run local:supabase
+```
+
+This starts Postgres, GoTrue (auth) and PostgREST in Docker with fresh random secrets, wipes and recreates the database from `web/supabase_schema.sql` plus every file in `web/supabase/migrations/` in filename order, and serves them at `http://127.0.0.1:54321`. Keep it running; it writes the generated keys to `scripts/local-supabase/.env.local` (git-ignored).
+
+In two more terminals:
+
+```bash
+npm run dev:api:local
+```
+
+```bash
+npm run dev:local --prefix web
+```
+
+Open `http://127.0.0.1:5174/app`, choose to create a workspace, and sign up. Email confirmation is off in this local stack. `npm run local:supabase:stop` removes the containers and their data.
+
+## Path B: your own Supabase project
+
+1. Create a Supabase project you control. Do not reuse a production project to try SellSpace.
+2. In the SQL editor of an **empty** project, run `web/supabase_schema.sql`. It already contains everything in the migrations. On a project created from an older schema file, run each file in `web/supabase/migrations/` in filename order instead (details: `docs/public/DATABASE-DEPENDENCIES.md`).
+3. Copy `web/.env.example` to `web/.env.local` (frontend) and to `.env` at the repository root (API), and fill in your project's URL, anon key and service-role key. Keep the service-role key in the root API file and off the `VITE_` variables. Set `APP_URL` on the server to your app's origin for team links and Stripe returns. Inquiry notifications require `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `LEAD_NOTIFY_EMAIL` from your own setup.
+4. Run the API and the frontend:
+
+```bash
+npm run dev:api
+```
+
+```bash
+SELLSPACE_API_PROXY=http://127.0.0.1:3001 npm run dev --prefix web
+```
+
+In PowerShell, set `$env:SELLSPACE_API_PROXY = 'http://127.0.0.1:3001'` before running `npm run dev --prefix web`.
+
+For a hosted install, enable email confirmation in Supabase Auth and configure the site's URL and allowed redirect URLs. Check sign-up and a team invitation with two test accounts before adding staff.
+
+`server/dev-server.js` is a development server. For production, deploy the repository to Vercel (it fits the free Hobby plan's 12-function limit; `vercel.json` holds the build and rewrites) and set the server variables there, or run the handlers behind a Node host and reverse proxy you manage.
+
+## First steps in the CRM
+
+- The setup wizard names your brand and first location. The "simulate import" preview in step 4 is optional and never writes to a real workspace.
+- Import real data under **Import & Migration**. `docs/demo/community-sample-leads.csv` is a safe synthetic file to try.
+- Use **Leads → Export CSV** to download the visible results after applying search and filters. Use a database backup for full workspace data.
+- In **Team**, make an invitation link and send it to the intended operator. Ask them to use the same email address when signing in or creating their account.
+- Website forms: create an ingestion credential (owner or admin) and post leads to `/api/webhooks/leads`. See the README.
+- Provider credentials (OfficeRnD, Nexudus, Deskworks, Kisi, Twilio, Stripe) are entered under **Integrations** and stored on the server. Live sync with workspace platforms is not built; use CSV import.
+
+## Checks
+
+```bash
+npm run test:api
+npm run lint --prefix web
+npm run build --prefix web
+npm run test:seo --prefix web
+npm run validate:imports --prefix web
+npm exec --prefix web -- playwright install chromium
+npm run test:e2e --prefix web
+```
+
+With the local stack running (path A), two more suites run against a real database:
+
+```bash
+cd web && LIVE_E2E_BASE_URL=http://127.0.0.1:5174 npx playwright test golden-live
+```
+
+```bash
+RLS_TEST_DATABASE_URL=<LOCAL_DB_URL from scripts/local-supabase/.env.local> npm run test:rls
+```
+
+In PowerShell, assign `$env:LIVE_E2E_BASE_URL = 'http://127.0.0.1:5174'` or `$env:RLS_TEST_DATABASE_URL = '<the disposable database URL>'` before running the corresponding test.
+
+`test:rls` **wipes the public schema** of the database it is given and refuses any host other than localhost. Run it only against the disposable local stack.
+
+## Customizing your install
+
+- CRM views live under `web/src/crm/`. `web/src/CrmPortal.tsx` wires them to persisted workspace data and `web/src/crm/persistence.js` maps UI records to SQL columns.
+- Add database changes in `web/supabase/migrations/` and update the baseline schema for new installs. Keep new records workspace-scoped and include policies and explicit grants.
+- Vercel and the local API runner share the routes in `vercel.json`. `server/auth.js` contains the workspace authorization helpers. Use CSV or the workspace-scoped intake API for importing leads.
+
+## Upgrading
+
+1. Back up the database (below).
+2. Pull the new version, then `npm ci` and `npm ci --prefix web`.
+3. Apply any migration in `web/supabase/migrations/` that your database has not had, in filename order. Migrations in this repository are written to be safe to re-run, but read each one first.
+4. Redeploy the API and frontend together. Run `npm run test:api` before deploying.
+
+## Backup and restore
+
+SellSpace keeps all workspace data in Postgres. Back up the `public` schema (CRM data) and the `auth` schema (user accounts) together; one without the other leaves workspaces without owners or users without workspaces.
+
+- Hosted Supabase: use the project's scheduled backups, and take a manual `pg_dump` before upgrades: `pg_dump --format=custom --schema=public --schema=auth "<connection string>" > sellspace.dump`
+- Local stack: the same command against `LOCAL_DB_URL`. The local stack is disposable and is wiped on every start; do not keep real data in it.
+- Restore into an empty project with `pg_restore --clean --if-exists --no-owner --dbname "<connection string>" sellspace.dump`, then sign in and confirm a workspace's leads load.
+- Provider credentials are stored in `operator_vault` in plain columns protected by RLS and server-only access. Application-level encryption is not implemented. Treat backups as secret: anyone with a dump has those credentials.
+- Browser storage holds UI preferences and the demo workspace only; it is not a backup.

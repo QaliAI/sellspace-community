@@ -1,0 +1,18 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title">
+  <title id="title">SellSpace.ai</title>
+  <defs>
+    <linearGradient id="sellspace-favicon-unit" x1="20" y1="17" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#14B8A6"/>
+      <stop offset="1" stop-color="#10B981"/>
+    </linearGradient>
+    <clipPath id="sellspace-favicon-clip">
+      <rect x="4" y="4" width="24" height="24" rx="4"/>
+    </clipPath>
+  </defs>
+  <path d="M20 17H28V24C28 26.209 26.209 28 24 28H20V17Z" fill="url(#sellspace-favicon-unit)" clip-path="url(#sellspace-favicon-clip)"/>
+  <rect x="4" y="4" width="24" height="24" rx="4" stroke="#0B1D33" stroke-width="2.8"/>
+  <path d="M13 4V14H4" stroke="#0B1D33" stroke-width="2.8"/>
+  <path d="M13 22V28" stroke="#0B1D33" stroke-width="2.8"/>
+  <path d="M20 11V28" stroke="#0B1D33" stroke-width="2.8"/>
+  <path d="M17 17H28" stroke="#0B1D33" stroke-width="2.8"/>
+</svg>
