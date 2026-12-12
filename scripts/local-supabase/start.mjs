@@ -39,10 +39,20 @@ const IMAGES = {
   db: process.env.LOCAL_DB_IMAGE || 'public.ecr.aws/supabase/postgres:17.11.0.006',
   auth: process.env.LOCAL_AUTH_IMAGE || 'public.ecr.aws/supabase/gotrue:v2.197.0',
   rest: process.env.LOCAL_REST_IMAGE || 'public.ecr.aws/supabase/postgrest:v16.5',
-  mail: 'public.ecr.aws/supabase/mailpit:v1.31.3',
+  mail: process.env.LOCAL_MAIL_IMAGE || 'public.ecr.aws/supabase/mailpit:v1.31.3',
 }
 
-const docker = (...args) => execFileSync('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim()
+function runDocker(args, input) {
+  try {
+    return execFileSync('docker', args, { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] }).toString().trim()
+  } catch (error) {
+    // The underlying exception includes command arguments, such as database passwords.
+    const detail = error.stderr?.toString().trim() || error.code || 'unknown error'
+    throw new Error(`Docker ${args[0]} failed: ${detail}`)
+  }
+}
+
+const docker = (...args) => runDocker(args)
 const tryDocker = (...args) => { try { return docker(...args) } catch { return '' } }
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -66,10 +76,7 @@ async function waitFor(check, label, attempts = 60) {
 }
 
 function psql(sql, password) {
-  return execFileSync('docker', ['exec', '-i', '-e', `PGPASSWORD=${password}`, DB, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-h', '127.0.0.1', '-d', 'postgres', '-q'], {
-    input: sql,
-    stdio: ['pipe', 'pipe', 'pipe'],
-  }).toString()
+  return runDocker(['exec', '-i', '-e', `PGPASSWORD=${password}`, DB, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-h', '127.0.0.1', '-d', 'postgres', '-q'], sql)
 }
 
 const password = randomBytes(18).toString('base64url')
