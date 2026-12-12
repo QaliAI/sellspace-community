@@ -25,7 +25,7 @@ Nothing here is a secret and nothing here is a promise to fix by a date. This fi
 - `server/dev-server.js` is a development server. It has no TLS, no supervision and one process. Use a real Node host or Vercel for production.
 - The production deployment shape assumes Vercel Hobby, which allows 12 functions. `web/tests/apiDeployability.test.mjs` fails if a 13th file is added under `api/`.
 - No automated backup is included. Back up the `public` and `auth` schemas together; see `docs/INSTALL.md`.
-- Playwright is not wired into a CI workflow in this snapshot unless you add one.
+- CI runs the standard browser tests and database checks. The live browser workflow uses a separate disposable local stack.
 
 ## Licensing
 

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { operationsContact } from '../../funding'
 import type { CustomField, IntegrationConnection, Location } from '../types'
 import { dashboardWidgetOptions } from '../dashboard/DashboardOverview'
 
@@ -208,16 +209,11 @@ export function SettingsPanel({
           statusTone="ok"
           description="Self-hosted open-source CRM for coworking operators. Your data stays in your Postgres database."
         >
-          <p style={{ margin: 0, fontSize: '12px', color: 'var(--c-text-3)', lineHeight: 1.5 }}>
-            Need managed cloud hosting, data migration from OfficeRnD or Nexudus, live two-way integrations, or custom workflows?
-          </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
             <a className="button small" href="/community" target="_blank" rel="noopener noreferrer">
-              Community Edition & Cloud
+              Community Edition
             </a>
-            <a className="button small" href="mailto:ops@sellspace.ai">
-              Contact implementation team
-            </a>
+            {operationsContact && <a className="button small" href={`mailto:${operationsContact}`}>Contact support</a>}
           </div>
         </SettingsCard>
       </div>

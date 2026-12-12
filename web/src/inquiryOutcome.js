@@ -42,7 +42,7 @@ export function describeInquiryOutcome(body) {
       kind: 'email',
       ok: false,
       headline: 'Request not saved',
-      detail: 'The email provider accepted a notification, but nothing was stored and inbox delivery is not confirmed. Please also email ops@sellspace.ai.',
+      detail: 'The email provider accepted a notification, but nothing was stored and inbox delivery is not confirmed.',
     }
   }
   return {

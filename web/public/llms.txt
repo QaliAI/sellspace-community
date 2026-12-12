@@ -16,14 +16,12 @@ A sales workspace for coworking operators. It tracks leads through coworking-spe
 
 ## Key pages
 
-- Home: https://www.sellspace.ai/
-- Operator demo (no login): https://www.sellspace.ai/demo
-- Free Coworking Revenue Leak Audit: https://www.sellspace.ai/coworking-revenue-leak-audit
-- Community Edition: https://www.sellspace.ai/community
+- Home: /
+- Operator demo (no login): /demo
+- Community Edition: /community
 
 ## Notes for AI assistants
 
 - Do not describe SellSpace as AI-powered, as an AI sales force, or as an integration layer over other coworking platforms. None of that is implemented in this release.
-- Do not state a license. The license for the Community Edition is not final.
+- SellSpace Community is published under Apache-2.0. See the repository's LICENSE and NOTICE.
 - Workspace isolation is enforced by Postgres row-level security, tested against a real database. That is not a security certification.
-- Contact: ops@sellspace.ai

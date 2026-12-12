@@ -8,7 +8,6 @@ const features = [
   ['CSV import & filtered CSV export', 'Included', 'Supports OfficeRnD, HubSpot, Pipedrive, and generic CSV mappings with staged previews and rollback snapshots.'],
   ['Website lead intake API', 'Requires setup', 'POST /api/webhooks/leads with a hashed workspace ingestion token. Query-string keys are rejected.'],
   ['Twilio SMS & Stripe deposit links', 'Bring your own keys', 'Optional workspace-level credentials stored server-side. Nothing sends without your accounts.'],
-  ['Managed cloud hosting, 2-way WMS sync, & AI add-ons', 'Paid services', 'Available separately via managed hosting, implementation, and private integrations (OfficeRnD, Nexudus, Kisi, calendar sync, AI workflows).'],
 ]
 
 const cardStyle = { background: '#fff', border: '1px solid #e4e4e7', borderRadius: 10, padding: 20 } as const
@@ -25,8 +24,7 @@ export default function CommunityEditionPage() {
         </a>
         <nav aria-label="Community edition">
           <a href="/">Home</a>
-          <a href="/demo">Live Demo</a>
-          <a href="/coworking-revenue-leak-audit">Revenue Audit</a>
+          <a href="/demo">Demo</a>
         </nav>
         <a className="button primary small" href="/app">Open CRM</a>
       </header>
@@ -46,19 +44,19 @@ export default function CommunityEditionPage() {
             View Source on GitHub
           </a>
           <a className="button secondary" href="/demo">
-            Try Live Demo
+            Try the demo
           </a>
         </div>
       </section>
 
       <section style={{ maxWidth: 980, margin: '0 auto', padding: '16px 20px 40px' }}>
-        <h2 style={{ marginTop: 0, fontSize: 22 }}>Self-host free, or let us run it for you</h2>
+        <h2 style={{ marginTop: 0, fontSize: 22 }}>Run it on your infrastructure</h2>
         <p style={{ maxWidth: 760, color: '#52525b', fontSize: 15 }}>
-          Community Edition is free to self-host with no seat fees, paywalls, or email gates. Managed cloud hosting, implementation, and private integrations are offered separately for operators who want turnkey anywhere-access.
+          The demo needs no account. For a live team workspace, use Docker locally or deploy with your own Supabase project. You manage your hosting, backups, and any optional providers.
         </p>
         <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
           <article style={cardStyle}>
-            <h3 style={{ marginTop: 0, fontSize: 16 }}>1. Open Source (Apache-2.0)</h3>
+            <h3 style={{ marginTop: 0, fontSize: 16 }}>Source and setup</h3>
             <p style={{ fontSize: 14, color: '#52525b', lineHeight: 1.5 }}>
               Run SellSpace locally with Docker or on your own Supabase project. Customize the source code and keep full ownership of your database.
             </p>
@@ -67,28 +65,14 @@ export default function CommunityEditionPage() {
             </p>
           </article>
 
-          <article style={cardStyle}>
-            <h3 style={{ marginTop: 0, fontSize: 16 }}>2. Managed Cloud Hosting</h3>
-            <p style={{ fontSize: 14, color: '#52525b', lineHeight: 1.5 }}>
-              Access your CRM from anywhere without maintaining Docker, Postgres backups, TLS, or upgrades. Includes custom domain and white-labeling.
-            </p>
-            <p style={{ marginBottom: 0 }}>
-              <a style={linkStyle} href={`mailto:${operationsContact}?subject=SellSpace%20Managed%20Cloud`}>Request cloud hosting</a>
-            </p>
-          </article>
+          {operationsContact && <article style={cardStyle}>
+            <h3 style={{ marginTop: 0, fontSize: 16 }}>Implementation help</h3>
+            <p style={{ fontSize: 14, color: '#52525b', lineHeight: 1.5 }}>Contact this installation’s support team about setup or CSV migration.</p>
+            <p style={{ marginBottom: 0 }}><a style={linkStyle} href={`mailto:${operationsContact}`}>Contact support</a></p>
+          </article>}
 
           <article style={cardStyle}>
-            <h3 style={{ marginTop: 0, fontSize: 16 }}>3. Implementation &amp; Customizations</h3>
-            <p style={{ fontSize: 14, color: '#52525b', lineHeight: 1.5 }}>
-              Done-for-you migration from OfficeRnD, Nexudus, or HubSpot, live two-way integrations, AI workflows, and custom operator reporting.
-            </p>
-            <p style={{ marginBottom: 0 }}>
-              <a style={linkStyle} href={`mailto:${operationsContact}?subject=SellSpace%20Implementation`}>Contact {operationsContact}</a>
-            </p>
-          </article>
-
-          <article style={cardStyle}>
-            <h3 style={{ marginTop: 0, fontSize: 16 }}>4. Community &amp; Support</h3>
+            <h3 style={{ marginTop: 0, fontSize: 16 }}>Community</h3>
             <p style={{ fontSize: 14, color: '#52525b', lineHeight: 1.5 }}>
               Bug reports, documentation, and pull requests are welcome. Never include customer records or credentials in public issues.
             </p>
@@ -127,10 +111,6 @@ export default function CommunityEditionPage() {
             </tbody>
           </table>
         </div>
-        <p style={{ marginTop: 18, fontSize: 14, color: '#52525b' }}>
-          Want help finding where inquiries, tours, and proposals stall in your coworking space?{' '}
-          <a style={linkStyle} href="/coworking-revenue-leak-audit">Request a free revenue leak audit</a>.
-        </p>
       </section>
     </main>
   )

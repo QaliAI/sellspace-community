@@ -25,17 +25,13 @@ Community Edition is a lean, reliable self-hosted core. It does **not** include 
 
 ---
 
-## Managed Cloud Hosting, Implementation & Paid Add-Ons
+## Hosting and support
 
 SellSpace Community is free to download, customize, and self-host under Apache-2.0.
 
-If you want anywhere-access cloud hosting without managing Docker, Postgres backups, or migrations — or need custom integrations behind a managed firewall — our team offers paid services separately:
+The demo uses synthetic data. A live installation uses the operator’s own database and hosting. You own upgrades, backups, and any bills from optional services such as SMS, payments, or inquiry email. The install guide lists the settings that enable those services.
 
-- **Managed Cloud Hosting** — hosted instance with TLS, automated daily Postgres + Auth backups, monitoring, upgrades, and custom domain branding.
-- **Done-For-You Implementation & Migration** — data cleanup and migration from OfficeRnD, Nexudus, HubSpot, or spreadsheets, website form wiring, and team onboarding.
-- **Custom Integrations & Private Add-Ons** — live two-way workspace software connectors, calendar sync, AI response/prospecting workflows, and bespoke operator reporting.
-
-Contact **[ops@sellspace.ai](mailto:ops@sellspace.ai)** to scope managed hosting or implementation. Community use never requires a subscription or email address.
+Use the [Community repository](https://github.com/QaliAI/sellspace-community) for releases and public issues. See the [security policy](SECURITY.md) for private reporting. Support is best effort.
 
 ---
 

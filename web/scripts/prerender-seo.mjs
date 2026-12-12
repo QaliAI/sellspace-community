@@ -1,10 +1,12 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { loadEnv } from 'vite'
+import { siteOrigin } from '../src/siteOrigin.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const distDir = join(__dirname, '..', 'dist')
-const siteUrl = 'https://www.sellspace.ai'
+const siteUrl = siteOrigin(loadEnv('production', dirname(distDir)).VITE_SITE_URL)
 const heroImage = `${siteUrl}/assets/coworking-space-hero.png`
 // Do not emit sitemap lastmod without a verified per-page content modification date.
 
@@ -193,21 +195,20 @@ ${faqCrawlHtml(homepageFaqs)}
     priority: '0.8',
     title: 'SellSpace Community | Open-Source Coworking CRM',
     description:
-      'SellSpace Community is the open-source Apache-2.0 CRM for coworking and flexible workspace operators. Self-host locally for free, or choose managed cloud hosting and implementation.',
+      'SellSpace Community is the open-source Apache-2.0 CRM for coworking and flexible workspace operators. Run it locally with Docker or on your own Supabase project.',
     keywords: 'open source coworking CRM, self-hosted coworking CRM, SellSpace Community',
     crawlHtml: `
       <main class="seo-static-fallback">
         <div class="seo-fallback-shell">
           <img src="/assets/sellspace-logo-lockup.png" alt="SellSpace.ai">
           <h1>SellSpace Community — open-source CRM built for coworking and flexible workspace operators.</h1>
-          <p>Download, customize, and self-host under the Apache License 2.0 with no software subscription. Managed cloud hosting, migration, and custom integrations are available separately.</p>
+          <p>Download, customize, and run SellSpace Community under Apache-2.0 with your own infrastructure.</p>
           <ul>
             <li>Open source (Apache-2.0): run locally with Docker or on your own Supabase project.</li>
-            <li>Managed cloud hosting: anywhere-access, automated daily backups, and custom domain branding.</li>
-            <li>Implementation &amp; custom integrations: migration from OfficeRnD, Nexudus, or HubSpot, plus live two-way connectors.</li>
+            <li>Bring the leads you already have by CSV and keep your workspace data in your own database.</li>
             <li>Community contributions through code, documentation, and reproducible bug reports.</li>
           </ul>
-          <p><a href="/coworking-revenue-leak-audit">Request the free Coworking Revenue Leak Audit</a></p>
+          <p><a href="/demo">Try the sample CRM</a></p>
         </div>
       </main>
     `,
@@ -241,6 +242,7 @@ function escapeAttribute(value) {
 }
 
 function renderSeoHead(route) {
+  if (!siteUrl) return '<!-- route-seo:start --><meta name="robots" content="noindex,nofollow"><!-- route-seo:end -->'
   const canonical = canonicalUrl(route.path)
   const schema = JSON.stringify(route.schema, null, 2).replaceAll('<', '\\u003c')
 
@@ -258,7 +260,7 @@ function renderSeoHead(route) {
     <meta name="twitter:title" content="${escapeAttribute(route.title)}">
     <meta name="twitter:description" content="${escapeAttribute(route.description)}">
     <meta name="twitter:image" content="${heroImage}">
-    <script type="application/ld+json">
+    <script type="application/ld+json" data-route-schema="true">
 ${schema}
     </script>
     <!-- route-seo:end -->`
@@ -303,10 +305,10 @@ async function writeRoute(baseHtml, route) {
 const baseHtml = await readFile(join(distDir, 'index.html'), 'utf8')
 
 await Promise.all(routes.map((route) => writeRoute(baseHtml, route)))
-await writeFile(join(distDir, 'sitemap.xml'), sitemapXml())
+await writeFile(join(distDir, 'sitemap.xml'), siteUrl ? sitemapXml() : '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>\n')
 await writeFile(
   join(distDir, 'robots.txt'),
-  `User-agent: *
+  !siteUrl ? 'User-agent: *\nDisallow: /\n' : `User-agent: *
 Allow: /
 
 User-agent: OAI-SearchBot

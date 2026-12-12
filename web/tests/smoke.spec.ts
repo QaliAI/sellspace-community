@@ -263,10 +263,27 @@ test('demo CRM exposes only real coworking sections with no stubbed CoPilot or P
   await expect(page.getByRole('button', { name: 'Ask CoPilot' })).toHaveCount(0)
 })
 
-test('the Community Edition page reflects Apache-2.0 open-source distribution and managed services', async ({ page }) => {
+test('the Community Edition page reflects Apache-2.0 open-source distribution', async ({ page }) => {
   await page.goto('/community')
   const text = await page.locator('body').innerText()
   expect(text).toMatch(/Apache[- ]2\.0|Apache License 2\.0/i)
   await expect(page.getByRole('heading', { name: 'SellSpace Community' })).toBeVisible()
   await expect(page.getByRole('link', { name: /View Source on GitHub/i })).toBeVisible()
+})
+
+test('a clean self-hosted browser session works without an external request or maintainer contact', async ({ page, baseURL }) => {
+  const localOrigin = new URL(baseURL!).origin
+  const externalRequests: string[] = []
+  await page.route('**/*', route => {
+    const origin = new URL(route.request().url()).origin
+    if (origin === localOrigin) return route.continue()
+    externalRequests.push(origin)
+    return route.abort()
+  })
+  for (const path of ['/', '/app', '/demo', '/community']) {
+    await page.goto(path)
+    await expect(page.locator('head meta[name="robots"]')).toHaveAttribute('content', 'noindex,nofollow')
+    await expect(page.locator('head link[rel="canonical"], a[href^="mailto:"]')).toHaveCount(0)
+  }
+  expect(externalRequests).toEqual([])
 })

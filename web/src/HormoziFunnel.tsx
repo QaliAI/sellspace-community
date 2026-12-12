@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import BrandLogo from './brand/BrandLogo'
+import { operationsContact } from './funding'
 
 /**
  * SellSpace.ai homepage - premium coworking revenue recovery landing page.
@@ -482,7 +483,7 @@ function ProductShowcaseGallery() {
             <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#F59E0B', display: 'inline-block' }} />
             <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#10B981', display: 'inline-block' }} />
             <span style={{ color: '#94A3B8', fontSize: '12px', marginLeft: '8px', fontFamily: 'monospace' }}>
-              app.sellspace.ai/{currentTab.id}
+              /demo/{currentTab.id}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1009,7 +1010,7 @@ export default function HormoziFunnel() {
             <a className="ss-link" href="/demo">Sample Console</a>
             <a className="ss-link" href="#faq">FAQ</a>
             <a className="ss-link" href="/community">Community Edition</a>
-            <a className="ss-link" href="mailto:hello@sellspace.ai">Contact</a>
+            {operationsContact && <a className="ss-link" href={`mailto:${operationsContact}`}>Contact</a>}
           </div>
         </div>
         <div style={{ maxWidth: '1180px', margin: '0 auto', padding: '0 24px 36px', display: 'grid', gap: '8px' }}>

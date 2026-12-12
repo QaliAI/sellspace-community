@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { supabase } from './supabaseClient'
+import { operationsContact } from './funding'
 import { parseTable } from './leadImport'
 
 import {
@@ -199,7 +200,7 @@ export default function CrmPortal() {
     name: 'Sarah Vance',
     title: 'Community Manager',
     phone: '612-555-0192',
-    email: 'sarah@sellspace.ai'
+    email: 'operator@example.test'
   })
   const [brokerHeadshotUrl, setBrokerHeadshotUrl] = useState<string | null>(null)
   const [spaceImageUrls, setSpaceImageUrls] = useState<Record<string, string>>({})
@@ -367,7 +368,7 @@ export default function CrmPortal() {
 
   // Reputation variables
   const [googleReviewLink, setGoogleReviewLink] = useState(() => 
-    localStorage.getItem('crm_google_review_link') || 'https://g.page/r/coworking-austin/review'
+    localStorage.getItem('crm_google_review_link') || ''
   )
   const [reviewRequests, setReviewRequests] = useState<ReviewRequest[]>(() => {
     const saved = localStorage.getItem('crm_review_requests')
@@ -3826,7 +3827,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
             <button type="button" onClick={() => setLegalModal('security')} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--c-text-2)', fontSize: '12px', fontWeight: 500 }}>Security</button>
             <button type="button" onClick={() => setLegalModal('privacy')} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--c-text-2)', fontSize: '12px', fontWeight: 500 }}>Privacy</button>
             <a href="/community" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--c-text-2)', textDecoration: 'none' }}>Community &amp; Cloud</a>
-            <a href="mailto:ops@sellspace.ai" style={{ color: 'var(--c-text-2)', textDecoration: 'none' }}>Implementation Support</a>
+            {operationsContact && <a href={`mailto:${operationsContact}`} style={{ color: 'var(--c-text-2)', textDecoration: 'none' }}>Implementation Support</a>}
           </div>
         </footer>
       </main>

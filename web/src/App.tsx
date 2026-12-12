@@ -7,7 +7,8 @@ import {
   siZapier,
   type SimpleIcon,
 } from 'simple-icons'
-import { canonicalUrl, getSeoRoute, structuredDataForRoute } from './seo'
+import { canonicalUrl, getSeoRoute, normalizePath, structuredDataForRoute } from './seo'
+import { operationsContact } from './funding'
 import { capturePendingInvite } from './crm/team/teamSession'
 import CrmPortal from './CrmPortal'
 import HormoziFunnel from './HormoziFunnel'
@@ -279,28 +280,37 @@ function upsertLink(selector: string, attributes: Record<string, string>) {
 function useRouteSeo(pathname: string) {
   useEffect(() => {
     const route = getSeoRoute(pathname)
-    const canonical = canonicalUrl(route.path)
+    const canonical = route.path !== '/app' && route.path === normalizePath(pathname) ? canonicalUrl(route.path) : null
 
     document.title = route.title
     upsertMeta('meta[name="description"]', { name: 'description', content: route.description })
     upsertMeta('meta[name="keywords"]', { name: 'keywords', content: route.keywords.join(', ') })
     upsertMeta('meta[property="og:title"]', { property: 'og:title', content: route.title })
     upsertMeta('meta[property="og:description"]', { property: 'og:description', content: route.description })
-    upsertMeta('meta[property="og:url"]', { property: 'og:url', content: canonical })
+    upsertMeta('meta[name="robots"]', { name: 'robots', content: canonical ? 'index,follow' : 'noindex,nofollow' })
     upsertMeta('meta[name="twitter:title"]', { name: 'twitter:title', content: route.title })
     upsertMeta('meta[name="twitter:description"]', { name: 'twitter:description', content: route.description })
-    upsertLink('link[rel="canonical"]', { rel: 'canonical', href: canonical })
+    if (canonical) {
+      upsertMeta('meta[property="og:url"]', { property: 'og:url', content: canonical })
+      upsertLink('link[rel="canonical"]', { rel: 'canonical', href: canonical })
+    } else {
+      document.head.querySelector('meta[property="og:url"]')?.remove()
+      document.head.querySelector('link[rel="canonical"]')?.remove()
+    }
 
     let schema = document.head.querySelector<HTMLScriptElement>('script[data-route-schema="true"]')
 
-    if (!schema) {
-      schema = document.createElement('script')
-      schema.type = 'application/ld+json'
-      schema.dataset.routeSchema = 'true'
-      document.head.append(schema)
+    if (!canonical) {
+      schema?.remove()
+    } else {
+      if (!schema) {
+        schema = document.createElement('script')
+        schema.type = 'application/ld+json'
+        schema.dataset.routeSchema = 'true'
+        document.head.append(schema)
+      }
+      schema.textContent = JSON.stringify(structuredDataForRoute(route))
     }
-
-    schema.textContent = JSON.stringify(structuredDataForRoute(route))
     window.dispatchEvent(new Event("sellspace:pageview"))
   }, [pathname])
 }
@@ -706,7 +716,7 @@ function RevenueLeakAuditPage({
       setOutcome(result)
       if (result.ok) onSubmitted()
     } catch {
-      setErrorMessage('Could not send your request over the network. Please email ops@sellspace.ai or try again.')
+      setErrorMessage('Could not send your request over the network. Please try again.')
     } finally {
       setIsSubmitting(false)
     }
@@ -856,7 +866,7 @@ function RevenueLeakAuditPage({
           🔒 <strong>Security & Isolation:</strong> Stripe and Kisi are not connected in this release. Member deposit links use a Stripe key only if you add one to your workspace vault, and no checkout is created without it. Keys you add are kept in a table browsers cannot read. SellSpace does not collect card numbers.
         </p>
         <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', justifyContent: 'center', fontWeight: '800' }}>
-          <a href="mailto:ops@sellspace.ai" style={{ color: 'var(--charcoal)', textDecoration: 'none' }}>contact: ops@sellspace.ai</a>
+          {operationsContact && <a href={`mailto:${operationsContact}`}>Contact</a>}
           <span>•</span>
           <button
             type="button"
@@ -950,22 +960,22 @@ function App() {
 
   // Dynamically detect white-label custom CNAME domains and subdomains
   useEffect(() => {
-    if (!supabase) return;
+    const workspaceHostSuffix = import.meta.env.VITE_WORKSPACE_HOST_SUFFIX?.trim().toLowerCase();
+    if (!supabase || !workspaceHostSuffix) return;
     const detectBrandedTenant = async () => {
       try {
         const hostname = window.location.hostname;
-        if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === 'sellspace.ai') {
+        if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === workspaceHostSuffix || hostname === `www.${workspaceHostSuffix}`) {
           return;
         }
 
         let queryField = 'custom_domain';
         let queryValue = hostname;
 
-        // Extract subdomain if accessing via *.sellspace.ai
-        const parts = hostname.split('.');
-        if (parts.length > 2 && parts[parts.length - 2] === 'sellspace' && parts[parts.length - 1] === 'ai') {
+        const prefix = hostname.endsWith(`.${workspaceHostSuffix}`) ? hostname.slice(0, -workspaceHostSuffix.length - 1) : '';
+        if (prefix && !prefix.includes('.')) {
           queryField = 'subdomain';
-          queryValue = parts[0];
+          queryValue = prefix;
         }
 
         const { data, error } = await supabase
@@ -1473,7 +1483,7 @@ function App() {
               }
               setLegacyOutcome(result)
             } catch {
-              setLegacySubmitError('Could not send your request over the network. Please email ops@sellspace.ai or try again.')
+              setLegacySubmitError('Could not send your request over the network. Please try again.')
             } finally {
               setLegacySubmitting(false)
             }
@@ -1546,7 +1556,7 @@ function App() {
           🔒 <strong>Security & Isolation:</strong> Stripe and Kisi are not connected in this release. Member deposit links use a Stripe key only if you add one to your workspace vault, and no checkout is created without it. Keys you add are kept in a table browsers cannot read. SellSpace does not collect card numbers.
         </p>
         <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', justifyContent: 'center', fontWeight: '800' }}>
-          <a href="mailto:ops@sellspace.ai" style={{ color: 'var(--charcoal)', textDecoration: 'none' }}>contact: ops@sellspace.ai</a>
+          {operationsContact && <a href={`mailto:${operationsContact}`}>Contact</a>}
           <span>•</span>
           <a href="/coworking-revenue-leak-audit" style={{ color: 'var(--charcoal)', textDecoration: 'none' }}>Free Audit</a>
           <span>•</span>
