@@ -65,7 +65,9 @@ SELLSPACE_API_PROXY=http://127.0.0.1:3001 npm run dev --prefix web
 
 In PowerShell, set `$env:SELLSPACE_API_PROXY = 'http://127.0.0.1:3001'` before running `npm run dev --prefix web`.
 
-For a hosted install, enable email confirmation in Supabase Auth and configure the site's URL and allowed redirect URLs. Check sign-up and a team invitation with two test accounts before adding staff.
+For a hosted install, enable email confirmation in Supabase Auth. Set the site URL and add your full CRM URL, such as `https://crm.example.com/app`, to the allowed redirect URLs. Check sign-up and a team invitation with two test accounts before adding staff.
+
+For sign-ups outside your Supabase team's email addresses, configure SMTP on your own project. The [Supabase test mail service](https://supabase.com/docs/guides/auth/testing-auth-flows) only delivers to your team and applies a low project-wide mail limit.
 
 `server/dev-server.js` is a development server. For production, deploy the repository to Vercel (it fits the free Hobby plan's 12-function limit; `vercel.json` holds the build and rewrites) and set the server variables there, or run the handlers behind a Node host and reverse proxy you manage.
 
@@ -101,6 +103,8 @@ RLS_TEST_DATABASE_URL=<LOCAL_DB_URL from scripts/local-supabase/.env.local> npm 
 ```
 
 In PowerShell, assign `$env:LIVE_E2E_BASE_URL = 'http://127.0.0.1:5174'` or `$env:RLS_TEST_DATABASE_URL = '<the disposable database URL>'` before running the corresponding test.
+
+Community CI also verifies a fresh install with email confirmation. It runs Postgres, GoTrue, PostgREST and Mailpit on a disposable runner with synthetic accounts. No hosted project, SMTP credentials, or real recipient is needed. To reproduce locally, start a fresh stack using `npm run local:supabase -- --confirm-email`, start the API and web as above, and set `LIVE_E2E_MAILPIT_URL=http://127.0.0.1:54324` alongside `LIVE_E2E_BASE_URL` before running the live suite.
 
 `test:rls` **wipes the public schema** of the database it is given and refuses any host other than localhost. Run it only against the disposable local stack.
 
