@@ -21,4 +21,5 @@ const env = import.meta.env as Record<string, string | undefined>
 
 export const fundingUrl = asPublicUrl(env.VITE_FUNDING_URL)
 export const publicRepositoryUrl = asPublicUrl(env.VITE_PUBLIC_REPOSITORY_URL)
-export const operationsContact = 'ops@sellspace.ai'
+const contactEmail = env.VITE_SUPPORT_EMAIL?.trim() ?? ''
+export const operationsContact = /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(contactEmail) ? contactEmail : ''

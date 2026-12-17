@@ -11,6 +11,7 @@ auth.requireWorkspaceMember = async (_request, workspaceId) => ({
   admin: {
     from() {
       return {
+        update: () => ({ eq: async () => ({ error: null }) }),
         select() {
           return {
             eq() {
@@ -32,6 +33,7 @@ const syncHandler = require('../../api/sync.js');
 const smsHandler = require('../../api/twilio/send-sms.js');
 const stripeHandler = require('../../api/stripe.js');
 const minerHandler = require('../../api/opportunity-miner.js');
+const registerDomain = require('../../api/domains/register.js');
 
 function createMocks(body, url = '/api/test') {
   const request = {
@@ -136,4 +138,32 @@ test('news and filing prospecting does not invent companies', async () => {
   assert.equal(response.statusCode, 501);
   assert.deepEqual(response.payload.signals, []);
   assert.equal(JSON.stringify(response.payload).includes('Vance Financial'), false);
+});
+
+test('custom domains use operator-supplied DNS settings and do not claim DNS is provisioned', async (t) => {
+  const names = ['VERCEL_ACCESS_TOKEN', 'VERCEL_PROJECT_ID', 'VERCEL_DOMAIN_CNAME_TARGET'];
+  const original = Object.fromEntries(names.map(name => [name, process.env[name]]));
+  t.after(() => {
+    for (const name of names) {
+      if (original[name] === undefined) delete process.env[name];
+      else process.env[name] = original[name];
+    }
+  });
+  for (const name of names) delete process.env[name];
+  const fetch = t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({}) }));
+  const requestBody = { workspaceId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', customDomain: 'crm.example.test' };
+  const defaultInstall = createMocks(requestBody);
+  await registerDomain(defaultInstall.request, defaultInstall.response);
+  assert.equal(defaultInstall.response.payload.dnsInstructions.pointsTo, null);
+  assert.equal(fetch.mock.callCount(), 0);
+
+  process.env.VERCEL_ACCESS_TOKEN = 'fixture-token';
+  process.env.VERCEL_PROJECT_ID = 'fixture-project';
+  process.env.VERCEL_DOMAIN_CNAME_TARGET = 'dns.example.test';
+  const configuredInstall = createMocks(requestBody);
+  await registerDomain(configuredInstall.request, configuredInstall.response);
+  assert.equal(configuredInstall.response.payload.dnsInstructions.pointsTo, 'dns.example.test');
+  assert.equal(configuredInstall.response.payload.vercelAllocation, true);
+  assert.equal(configuredInstall.response.payload.dnsProvisioned, false);
+  assert.equal(fetch.mock.callCount(), 1);
 });

@@ -1669,3 +1669,40 @@
   align-items: center;
   gap: 10px;
 }
+
+/* ---------- Segmented control (pipeline switch) ---------- */
+.crm-segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--c-subtle);
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius);
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.crm-segment {
+  border: 0;
+  background: transparent;
+  color: var(--c-text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: var(--c-radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.crm-segment.is-active {
+  background: #fff;
+  color: var(--c-text);
+  box-shadow: 0 0 0 1px var(--c-border);
+}
+
+.crm-segment-count {
+  color: var(--c-text-3);
+  font-variant-numeric: tabular-nums;
+  margin-left: 4px;
+}

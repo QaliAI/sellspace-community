@@ -42,4 +42,4 @@ Updated 2 December 2026. Statuses: VERIFIED (an automated test or a recorded run
 | Demo workspace | VERIFIED | `/demo`, synthetic data, labelled, never writes to a database (`isSandboxWorkspace` gates every write). |
 | Fresh install by a new developer | VERIFIED locally (path A) | `docs/INSTALL.md` path A was run end to end on Windows with Docker. Path B (hosted Supabase) not run. |
 | Migration upgrade path | VERIFIED on real Postgres | The local suite applies the baseline and then every migration in order. Production migration approval is tracked separately. |
-| Public funding and source links | VERIFIED by build | `/community` renders a contribution link only when `VITE_FUNDING_URL` is set and a source link only when `VITE_PUBLIC_REPOSITORY_URL` is set; otherwise neither is rendered. |
+| Public funding and source links | VERIFIED by build and browser | `/community` points to the public Community repository. Override the source link with `VITE_PUBLIC_REPOSITORY_URL`. A funding link or support contact appears only when configured. |

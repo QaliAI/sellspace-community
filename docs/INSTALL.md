@@ -9,6 +9,18 @@ You do not need a SellSpace account, our Supabase project, our analytics or our 
 - Node.js 22 or 24 and npm 10 or 11 (checked with Node 24.14.0 and npm 11.9.0)
 - Either Docker (path A) or your own Supabase project (path B)
 
+The first launch downloads npm packages and, for path A, Docker images. The demo requires no account or database. With no optional settings, a live install uses only the database you configure. Each operator owns their database, hosting, backups, and charges from optional services.
+
+| Feature | Operator supplies | Default |
+| --- | --- | --- |
+| Public site search metadata | `VITE_SITE_URL` with your public site origin | No canonical URL or indexing |
+| Frontend support contact and analytics | `VITE_SUPPORT_EMAIL` and, independently, `VITE_GA_MEASUREMENT_ID` | Off |
+| Workspace host routing | `VITE_WORKSPACE_HOST_SUFFIX` with your own domain suffix | Off |
+| Custom hostname on Vercel | Credentials for your project and its `VERCEL_DOMAIN_CNAME_TARGET` | Register DNS separately with your own provider |
+| Inquiry notifications | Your Resend key, verified sender, and recipient | Database capture only when configured |
+| Stripe deposits and Twilio SMS | Your own workspace provider credentials. Stripe also needs the app's `APP_URL`. | Off |
+| Automated backups | Your own hosting or database backup policy | Operator-managed |
+
 ```bash
 npm ci
 npm ci --prefix web
@@ -22,7 +34,7 @@ This is the path the end-to-end test uses. It was run on 17 November 2026: sign-
 npm run local:supabase
 ```
 
-This starts Postgres, GoTrue (auth) and PostgREST in Docker with fresh random secrets, wipes and recreates the database from `web/supabase_schema.sql` plus every file in `web/supabase/migrations/` in filename order, and serves them at `http://127.0.0.1:54321`. Keep it running; it writes the generated keys to `scripts/local-supabase/.env.local` (git-ignored).
+This starts Postgres, GoTrue (auth) and PostgREST in Docker with fresh random secrets. It initializes the database from `web/supabase_schema.sql` and all migrations, then serves it at `http://127.0.0.1:54321`. Keep it running. It writes the generated keys to `scripts/local-supabase/.env.local` (git-ignored). If local containers already exist, start refuses to overwrite them. Back up any data you need before running `npm run local:supabase -- --reset`.
 
 In two more terminals:
 
@@ -110,7 +122,7 @@ In PowerShell, assign `$env:LIVE_E2E_BASE_URL = 'http://127.0.0.1:5174'` or `$en
 SellSpace keeps all workspace data in Postgres. Back up the `public` schema (CRM data) and the `auth` schema (user accounts) together; one without the other leaves workspaces without owners or users without workspaces.
 
 - Hosted Supabase: use the project's scheduled backups, and take a manual `pg_dump` before upgrades: `pg_dump --format=custom --schema=public --schema=auth "<connection string>" > sellspace.dump`
-- Local stack: the same command against `LOCAL_DB_URL`. The local stack is disposable and is wiped on every start; do not keep real data in it.
+- Local stack: the same command against `LOCAL_DB_URL`. This stack is for evaluation and development. Both `--reset` and the stop command discard its data.
 - Restore into an empty project with `pg_restore --clean --if-exists --no-owner --dbname "<connection string>" sellspace.dump`, then sign in and confirm a workspace's leads load.
 - Provider credentials are stored in `operator_vault` in plain columns protected by RLS and server-only access. Application-level encryption is not implemented. Treat backups as secret: anyone with a dump has those credentials.
 - Browser storage holds UI preferences and the demo workspace only; it is not a backup.

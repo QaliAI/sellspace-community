@@ -246,7 +246,7 @@ export function DashboardOverview({
     {
       label: 'Open pipeline',
       value: formatMoney(revenue.openPipelineValue),
-      note: `${counts.open} open deals, per month`,
+      note: `${counts.openMemberships} open membership deals, per month`,
       tab: 'pipeline',
     },
     {
@@ -363,6 +363,35 @@ export function DashboardOverview({
                   {revenue.estimatedValueCount} of these deals have no budget recorded, so their value is a list-price estimate from product and team size. Add a budget on the lead to replace it.
                 </p>
               ) : null}
+            </Panel>
+          ) : null}
+
+          {show('revenue') && (summary.events.open + summary.events.booked + summary.events.lost) > 0 ? (
+            <Panel
+              title="Meeting rooms & events"
+              meta={
+                <button type="button" className="button small ghost" onClick={() => openTab('pipeline')}>
+                  Open board
+                </button>
+              }
+            >
+              <div className="crm-grid cols-3">
+                <div>
+                  <div className="crm-kpi-label">Open quotes</div>
+                  <div className="crm-kpi-value">{summary.events.open}</div>
+                  <div className="crm-row-sub">{formatMoney(summary.events.openQuoteValue)} quoted{summary.events.unquoted ? ` · ${summary.events.unquoted} without a quote` : ''}</div>
+                </div>
+                <div>
+                  <div className="crm-kpi-label">Booked</div>
+                  <div className="crm-kpi-value">{summary.events.booked}</div>
+                  <div className="crm-row-sub">{formatMoney(summary.events.bookedValue)} in recorded quotes</div>
+                </div>
+                <div>
+                  <div className="crm-kpi-label">Lost</div>
+                  <div className="crm-kpi-value">{summary.events.lost}</div>
+                  <div className="crm-row-sub">One-off bookings are kept out of MRR.</div>
+                </div>
+              </div>
             </Panel>
           ) : null}
 

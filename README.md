@@ -12,7 +12,7 @@ Generic CRMs make coworking operators fight contact tables that do not understan
 
 - **Today's Command Center** — unanswered inquiries, overdue follow-ups, upcoming tours, task queue, projected vs. won recurring revenue, and lead source performance.
 - **Coworking Lead Desk** — searchable, filterable lead records with coworking qualification fields (product interest, required capacity, preferred location, move-in date, budget, contract term, source, broker/referrer, owner), tasks, notes, activity history, reply templates, and filtered CSV export.
-- **Sales Pipeline Board** — drag-and-drop coworking Kanban board with core 7-stage view (expandable to all 13 granular stages) and weighted MRR forecasting.
+- **Two sales pipelines** — memberships (drag-and-drop board, core 7-stage view expandable to all 13 stages, weighted MRR forecast) and meeting rooms & events (quote to booking, one-off values kept out of MRR). Lost reasons on every deal.
 - **Tours & Multi-Tier Proposals** — schedule in-person or virtual tours, log objections and spaces shown, and build Good / Better / Best suite quotes.
 - **Spaces Inventory** — manage sellable private offices, dedicated desks, meeting rooms, event spaces, and virtual offices with real availability and occupancy tracking.
 - **Multi-Tenant Security & Team Access** — Postgres row-level security (RLS) tested against a real database, plus atomic workspace invitations, roles (`owner`, `admin`, `operator`), and workspace switching.
@@ -25,17 +25,19 @@ Community Edition is a lean, reliable self-hosted core. It does **not** include 
 
 ---
 
-## Managed Cloud Hosting, Implementation & Paid Add-Ons
+## Hosting and support
 
 SellSpace Community is free to download, customize, and self-host under Apache-2.0.
 
-If you want anywhere-access cloud hosting without managing Docker, Postgres backups, or migrations — or need custom integrations behind a managed firewall — our team offers paid services separately:
+The demo uses synthetic data. A live installation uses the operator’s own database and hosting. You own upgrades, backups, and any bills from optional services such as SMS, payments, or inquiry email. The install guide lists the settings that enable those services.
 
-- **Managed Cloud Hosting** — hosted instance with TLS, automated daily Postgres + Auth backups, monitoring, upgrades, and custom domain branding.
-- **Done-For-You Implementation & Migration** — data cleanup and migration from OfficeRnD, Nexudus, HubSpot, or spreadsheets, website form wiring, and team onboarding.
-- **Custom Integrations & Private Add-Ons** — live two-way workspace software connectors, calendar sync, AI response/prospecting workflows, and bespoke operator reporting.
+Use the [Community repository](https://github.com/QaliAI/sellspace-community) for releases and public issues. See the [security policy](SECURITY.md) for private reporting. Support is best effort.
 
-Contact **[ops@sellspace.ai](mailto:ops@sellspace.ai)** to scope managed hosting or implementation. Community use never requires a subscription or email address.
+---
+
+## Put it online for your space
+
+**[docs/DEPLOY.md](docs/DEPLOY.md)** walks through running SellSpace on your own Supabase and Vercel accounts in about 30 minutes. You bring your own database, hosting and keys; SellSpace never holds your data.
 
 ---
 

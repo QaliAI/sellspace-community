@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import type { CrmTask, Lead, Location, Tour, ProposalQuote, InventoryUnit, CustomField } from '../types'
 import { pipelineStages } from '../constants'
+import { LOST_REASONS, allStages, eventStages } from '../pipelines'
 import { leadExportFilename, leadsToCsv } from '../leadExport'
 import {
   LEAD_SORTS,
@@ -8,11 +9,13 @@ import {
   filterAndSortLeads,
   formatMoney,
   formatShortDate,
+  isEventLead,
   isLostLead,
   isWonLead,
   lastActivityDate,
   leadFieldValue,
   leadLocationName,
+  leadEventValue,
   leadMonthlyValue,
   nextActionForLead,
   relativeDay,
@@ -54,7 +57,21 @@ export interface LeadsViewProps {
   onNotify?: (message: string, tone?: 'info' | 'ok' | 'warn' | 'danger') => void;
 }
 
-const PRODUCT_OPTIONS = ['Private Office', 'Dedicated Desk', 'Hot Desk', 'Virtual Office', 'Meeting Room', 'Event Space']
+const PRODUCT_OPTIONS = ['Private Office', 'Dedicated Desk', 'Hot Desk', 'Virtual Office', 'Day Pass', 'Meeting Room', 'Event Space']
+
+function StageOptions({ current }: { current?: string }) {
+  return (
+    <>
+      <optgroup label="Memberships">
+        {pipelineStages.map(stage => <option key={stage} value={stage}>{stage}</option>)}
+      </optgroup>
+      <optgroup label="Meeting rooms & events">
+        {eventStages.map(stage => <option key={stage} value={stage}>{stage}</option>)}
+      </optgroup>
+      {current && !allStages.includes(current) ? <option value={current}>{current}</option> : null}
+    </>
+  )
+}
 
 type LeadDraft = {
   name: string
@@ -70,6 +87,7 @@ type LeadDraft = {
   contractTerm: string
   owner: string
   brokerReferral: string
+  lostReason: string
 }
 
 function draftFromLead(lead: Lead): LeadDraft {
@@ -87,6 +105,7 @@ function draftFromLead(lead: Lead): LeadDraft {
     contractTerm: leadFieldValue(lead, 'contractTerm'),
     owner: leadFieldValue(lead, 'owner'),
     brokerReferral: leadFieldValue(lead, 'brokerReferral'),
+    lostReason: leadFieldValue(lead, 'lostReason'),
   }
 }
 
@@ -173,7 +192,7 @@ export function LeadsView({
       filterAndSortLeads(
         leads,
         { query, stage: stageFilter, source: sourceFilter, interest: interestFilter, sort },
-        { stageOrder: pipelineStages, locations },
+        { stageOrder: allStages, locations },
       ),
     [leads, query, stageFilter, sourceFilter, interestFilter, sort, locations],
   )
@@ -205,7 +224,7 @@ export function LeadsView({
     }
     const snapshot = { leads }
     const nextCustom: Record<string, unknown> = { ...(lead.customFields || {}) }
-    for (const key of ['budget', 'contractTerm', 'owner', 'brokerReferral'] as const) {
+    for (const key of ['budget', 'contractTerm', 'owner', 'brokerReferral', 'lostReason'] as const) {
       const value = editDraft[key].trim()
       if (value) nextCustom[key] = value
       else delete nextCustom[key]
@@ -305,9 +324,9 @@ export function LeadsView({
             <option value="open">Open deals</option>
             <option value="won">Won</option>
             <option value="lost">Lost</option>
-            <optgroup label="Stage">
-              {pipelineStages.map(stage => <option key={stage} value={stage}>{stage}</option>)}
-            </optgroup>
+            <option value="memberships">All memberships</option>
+            <option value="events">All meeting rooms & events</option>
+            <StageOptions />
           </select>
           <select className="crm-select" value={interestFilter} onChange={event => setInterestFilter(event.target.value)} aria-label="Filter by product">
             <option value="all">All products</option>
@@ -390,10 +409,17 @@ export function LeadsView({
                           {lead.interest || '—'}
                           <div className="crm-row-sub">{lead.teamSize || 1} {Number(lead.teamSize) === 1 ? 'person' : 'people'}</div>
                         </td>
-                        <td className="num" title={value.basis === 'budget' ? 'Budget recorded on the lead' : 'List-price estimate'}>
-                          {formatMoney(value.amount)}
-                          <div className="crm-row-sub">{value.basis === 'budget' ? '/mo budget' : '/mo est.'}</div>
-                        </td>
+                        {value.basis === 'event' ? (
+                          <td className="num" title="Quote recorded on the booking. One-off, not monthly.">
+                            {leadEventValue(lead) === null ? '—' : formatMoney(leadEventValue(lead) || 0)}
+                            <div className="crm-row-sub">{leadEventValue(lead) === null ? 'no quote' : 'quote'}</div>
+                          </td>
+                        ) : (
+                          <td className="num" title={value.basis === 'budget' ? 'Budget recorded on the lead' : 'List-price estimate'}>
+                            {formatMoney(value.amount)}
+                            <div className="crm-row-sub">{value.basis === 'budget' ? '/mo budget' : '/mo est.'}</div>
+                          </td>
+                        )}
                         <td className="crm-hide-sm" style={next.overdue ? { color: 'var(--c-danger)' } : undefined}>
                           <div className="crm-clip" title={next.label}>{next.kind === 'none' ? '—' : next.label}</div>
                           {next.kind !== 'none' ? (
@@ -440,6 +466,13 @@ export function LeadsView({
                 <input className="crm-input" name="phone" type="tel" autoComplete="off" />
               </label>
               <label className="crm-field">
+                Deal type
+                <select className="crm-select" name="pipeline" defaultValue="membership">
+                  <option value="membership">Membership or office</option>
+                  <option value="events">Meeting room or event booking</option>
+                </select>
+              </label>
+              <label className="crm-field">
                 Product interest
                 <select className="crm-select" name="interest" defaultValue="Private Office">
                   {PRODUCT_OPTIONS.map(option => <option key={option}>{option}</option>)}
@@ -457,12 +490,12 @@ export function LeadsView({
                 </select>
               </label>
               <label className="crm-field">
-                Move-in date
+                Move-in or event date
                 <input className="crm-input" name="startDate" type="date" />
               </label>
               <label className="crm-field">
-                Monthly budget
-                <input className="crm-input" name="budget" type="text" inputMode="decimal" placeholder="e.g. 1800" />
+                Budget or quote
+                <input className="crm-input" name="budget" type="text" inputMode="decimal" placeholder="Monthly for memberships, total for events" />
               </label>
               <label className="crm-field">
                 Lead source
@@ -510,7 +543,7 @@ export function LeadsView({
                         onChange={event => handleMovePipelineStage(lead.id, event.target.value)}
                         aria-label="Pipeline stage"
                       >
-                        {pipelineStages.map(stage => <option key={stage} value={stage}>{stage}</option>)}
+                        <StageOptions current={lead.status} />
                       </select>
                     </label>
                     <button type="button" className="button" style={{ alignSelf: 'flex-end' }} onClick={() => setEditDraft(editDraft ? null : draftFromLead(lead))}>
@@ -555,11 +588,11 @@ export function LeadsView({
                         </select>
                       </label>
                       <label className="crm-field">
-                        Move-in date
+                        {isEventLead(lead) ? 'Event date' : 'Move-in date'}
                         <input className="crm-input" type="date" value={editDraft.startDate} onChange={event => setEditDraft({ ...editDraft, startDate: event.target.value })} />
                       </label>
                       <label className="crm-field">
-                        Monthly budget
+                        {isEventLead(lead) ? 'Quote (total)' : 'Monthly budget'}
                         <input className="crm-input" type="text" inputMode="decimal" value={editDraft.budget} onChange={event => setEditDraft({ ...editDraft, budget: event.target.value })} placeholder="e.g. 1800" />
                       </label>
                       <label className="crm-field">
@@ -578,6 +611,13 @@ export function LeadsView({
                         Assigned owner
                         <input className="crm-input" type="text" value={editDraft.owner} onChange={event => setEditDraft({ ...editDraft, owner: event.target.value })} />
                       </label>
+                      <label className="crm-field">
+                        Lost reason
+                        <select className="crm-select" value={editDraft.lostReason} onChange={event => setEditDraft({ ...editDraft, lostReason: event.target.value })}>
+                          <option value="">Not lost or not recorded</option>
+                          {[...new Set([editDraft.lostReason, ...LOST_REASONS].filter(Boolean))].map(reason => <option key={reason}>{reason}</option>)}
+                        </select>
+                      </label>
                     </div>
                     <div className="crm-actions" style={{ marginTop: '10px' }}>
                       <button type="submit" className="button primary">Save changes</button>
@@ -589,18 +629,27 @@ export function LeadsView({
                     <Fact label="Product interest" value={lead.interest} />
                     <Fact label="Preferred location" value={leadLocationName(lead, locations)} />
                     <Fact label="Required capacity" value={lead.teamSize ? `${lead.teamSize} ${Number(lead.teamSize) === 1 ? 'person' : 'people'}` : ''} />
-                    <Fact label="Move-in" value={lead.startDate ? `${formatShortDate(lead.startDate)}, ${String(lead.startDate).slice(0, 4)}` : ''} />
-                    <Fact label="Monthly budget" value={value.basis === 'budget' ? formatMoney(value.amount) : ''} />
+                    <Fact label={isEventLead(lead) ? 'Event date' : 'Move-in'} value={lead.startDate ? `${formatShortDate(lead.startDate)}, ${String(lead.startDate).slice(0, 4)}` : ''} />
+                    {isEventLead(lead) ? (
+                      <Fact label="Quote" value={leadEventValue(lead) === null ? '' : formatMoney(leadEventValue(lead) || 0)} />
+                    ) : (
+                      <Fact label="Monthly budget" value={value.basis === 'budget' ? formatMoney(value.amount) : ''} />
+                    )}
                     <Fact label="Contract requirements" value={leadFieldValue(lead, 'contractTerm')} />
                     <Fact label="Lead source" value={lead.source} />
                     <Fact label="Broker or referrer" value={leadFieldValue(lead, 'brokerReferral')} />
                     <Fact label="Assigned owner" value={leadFieldValue(lead, 'owner')} />
-                    <Fact
-                      label={closed ? 'Monthly value' : 'Projected MRR'}
-                      value={closed
-                        ? `${formatMoney(value.amount)}${value.basis === 'estimate' ? ' est.' : ''}`
-                        : `${formatMoney(projected)} (${Math.round(stageProbability(lead.status) * 100)}% of ${formatMoney(value.amount)}${value.basis === 'estimate' ? ' est.' : ''})`}
-                    />
+                    {isEventLead(lead) ? (
+                      <Fact label="Pipeline" value="Meeting rooms & events (one-off, not in MRR)" />
+                    ) : (
+                      <Fact
+                        label={closed ? 'Monthly value' : 'Projected MRR'}
+                        value={closed
+                          ? `${formatMoney(value.amount)}${value.basis === 'estimate' ? ' est.' : ''}`
+                          : `${formatMoney(projected)} (${Math.round(stageProbability(lead.status) * 100)}% of ${formatMoney(value.amount)}${value.basis === 'estimate' ? ' est.' : ''})`}
+                      />
+                    )}
+                    {isLostLead(lead) ? <Fact label="Lost reason" value={leadFieldValue(lead, 'lostReason')} /> : null}
                     <Fact label="Last activity" value={last ? `${formatShortDate(last)}${idle !== null ? ` · ${relativeDay(last, today)}` : ''}` : ''} />
                     <Fact
                       label="Next action"

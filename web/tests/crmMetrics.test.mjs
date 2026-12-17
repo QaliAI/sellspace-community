@@ -157,3 +157,32 @@ test('lead list: search, stage, source filters and sorting', () => {
   assert.deepEqual(ids({ query: 'priya' }), ['c'], 'search covers the assigned owner')
   assert.deepEqual(ids({ query: 'nobody' }), [])
 })
+
+test('event bookings: one-off quotes stay out of MRR and count in their own summary', async () => {
+  const { leadEventValue, isEventLead } = await import('../src/crm/metrics.js')
+  const membership = lead({ id: 'm', status: 'Qualified', customFields: { budget: '2000' } })
+  const quoted = lead({ id: 'q', status: 'Quote Sent', interest: 'Meeting Room', customFields: { budget: '$1,450' } })
+  const unquoted = lead({ id: 'u', status: 'Quote Requested', interest: 'Event Space' })
+  const booked = lead({ id: 'b', status: 'Booked', interest: 'Event Space', customFields: { budget: '3200' } })
+  const lostEvent = lead({ id: 'l', status: 'Event Lost', interest: 'Meeting Room' })
+
+  assert.equal(isEventLead(quoted), true)
+  assert.equal(isEventLead(membership), false)
+  assert.deepEqual(leadMonthlyValue(quoted), { amount: 0, basis: 'event' })
+  assert.equal(leadEventValue(quoted), 1450)
+  assert.equal(leadEventValue(unquoted), null, 'no list price is guessed for events')
+  assert.equal(leadEventValue(membership), null)
+
+  const summary = buildDashboardSummary({ leads: [membership, quoted, unquoted, booked, lostEvent], today: TODAY })
+  assert.equal(summary.revenue.openPipelineValue, 2000, 'event quotes are not monthly revenue')
+  assert.equal(summary.revenue.projectedMrr, Math.round(2000 * 0.25))
+  assert.equal(summary.revenue.wonMrr, 0)
+  assert.equal(summary.counts.openMemberships, 1)
+  assert.deepEqual(summary.events, { open: 2, booked: 1, lost: 1, openQuoteValue: 1450, bookedValue: 3200, unquoted: 1 })
+
+  const ids = options => filterAndSortLeads([membership, quoted, unquoted, booked, lostEvent], options).map(item => item.id).sort()
+  assert.deepEqual(ids({ stage: 'events' }), ['b', 'l', 'q', 'u'])
+  assert.deepEqual(ids({ stage: 'memberships' }), ['m'])
+  assert.deepEqual(ids({ stage: 'won' }), ['b'])
+  assert.deepEqual(ids({ stage: 'lost' }), ['l'])
+})

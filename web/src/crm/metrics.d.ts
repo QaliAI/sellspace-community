@@ -1,5 +1,6 @@
 import type { CrmTask, InventoryUnit, Lead, Location, ProposalQuote, Tour } from './types'
 
+export const EVENT_STAGES: string[]
 export const WON_STAGES: string[]
 export const LOST_STAGES: string[]
 export const NURTURE_STAGES: string[]
@@ -19,9 +20,11 @@ export function stageProbability(status: string): number
 
 export interface LeadValue {
   amount: number
-  basis: 'budget' | 'estimate'
+  basis: 'budget' | 'estimate' | 'event'
 }
 export function leadMonthlyValue(lead: Lead): LeadValue
+export function isEventLead(lead: Lead): boolean
+export function leadEventValue(lead: Lead): number | null
 export function firstActivityDate(lead: Lead): string | null
 export function lastActivityDate(lead: Lead): string | null
 export function leadAgeDays(lead: Lead, today: string): number | null
@@ -61,6 +64,7 @@ export interface DashboardSummary {
   counts: {
     leads: number
     open: number
+    openMemberships: number
     won: number
     lost: number
     newInquiries: number
@@ -100,6 +104,14 @@ export interface DashboardSummary {
   sourcePerformance: PerformanceRow[]
   locationPerformance: PerformanceRow[]
   inventoryByType: InventoryTypeRow[]
+  events: {
+    open: number
+    booked: number
+    lost: number
+    openQuoteValue: number
+    bookedValue: number
+    unquoted: number
+  }
   activityLast7Days: number
   salesActivity: Array<{ action: string; count: number }>
 }

@@ -49,6 +49,7 @@ module.exports = async function handler(request, response) {
     const vercelTeamId = process.env.VERCEL_TEAM_ID || '';
 
     let vercelBound = false;
+    const cnameTarget = process.env.VERCEL_DOMAIN_CNAME_TARGET?.trim() || null;
 
     if (vercelToken && vercelProjectId) {
       const vercelUrl = `https://api.vercel.com/v9/projects/${vercelProjectId}/domains${vercelTeamId ? `?teamId=${vercelTeamId}` : ''}`;
@@ -68,7 +69,7 @@ module.exports = async function handler(request, response) {
       if (!res.ok && vercelData.error?.code !== 'domain_already_exists') {
         throw new Error(vercelData.error?.message || 'Vercel API domain allocation rejected.');
       }
-      vercelBound = true;
+      vercelBound = res.ok;
     }
 
     response.status(200).json({
@@ -76,16 +77,16 @@ module.exports = async function handler(request, response) {
       customDomain: domainCleaned,
       databaseUpdated: true,
       vercelAllocation: vercelBound,
-      dnsProvisioned: vercelBound,
+      dnsProvisioned: false,
       dnsInstructions: {
         recordType: 'CNAME',
         domainAlias: domainCleaned,
-        pointsTo: 'custom.sellspace.ai',
-        status: vercelBound ? 'Submitted to the hosting API' : 'Not provisioned',
+        pointsTo: cnameTarget,
+        status: cnameTarget ? 'Add this CNAME with your DNS provider' : 'Use the DNS target supplied by your hosting provider',
       },
       message: vercelBound
         ? `Saved ${domainCleaned} and submitted it to the hosting API. Confirm DNS before treating the domain as live.`
-        : `Saved ${domainCleaned} on the workspace. Hosting DNS was not provisioned because Vercel credentials are not configured.`,
+        : `Saved ${domainCleaned} on the workspace. Verify domain assignment and DNS with your hosting provider.`,
     });
   } catch (err) {
     console.error('Dynamic Domain Registrar Error:', err.status ? `${err.status} ${err.message}` : err);

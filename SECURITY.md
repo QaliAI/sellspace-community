@@ -1,6 +1,6 @@
 # Security policy
 
-Report a suspected vulnerability privately to the repository owner. Do not open a public issue, and do not include customer data or live secrets in the report.
+Send suspected vulnerabilities through [GitHub private vulnerability reporting](https://github.com/QaliAI/sellspace-community/security/advisories/new). Use synthetic examples and omit customer data and live credentials. Use public issues for ordinary bugs and documentation.
 
 This document is not a certification, penetration-test attestation, or statement that the application meets OWASP ASVS.
 

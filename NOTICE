@@ -8,7 +8,8 @@ This product is licensed under the Apache License, Version 2.0.
 Inherited Template Provenance:
 Portions of the repository scaffolding originated from an MIT-licensed template:
 Copyright (c) 2025 AgentLand Contributors
-See docs/provenance/PROVENANCE.md for preserved provenance documentation and
+See docs/provenance/AGENTLAND-MIT-LICENSE for the full inherited license,
+docs/provenance/PROVENANCE.md for preserved provenance documentation, and
 THIRD-PARTY-NOTICES.md for runtime dependency licenses.
 
 Trademarks:

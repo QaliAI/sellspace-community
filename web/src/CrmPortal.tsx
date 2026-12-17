@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { supabase } from './supabaseClient'
+import { operationsContact } from './funding'
 import { parseTable } from './leadImport'
 
 import {
@@ -199,7 +200,7 @@ export default function CrmPortal() {
     name: 'Sarah Vance',
     title: 'Community Manager',
     phone: '612-555-0192',
-    email: 'sarah@sellspace.ai'
+    email: 'operator@example.test'
   })
   const [brokerHeadshotUrl, setBrokerHeadshotUrl] = useState<string | null>(null)
   const [spaceImageUrls, setSpaceImageUrls] = useState<Record<string, string>>({})
@@ -367,7 +368,7 @@ export default function CrmPortal() {
 
   // Reputation variables
   const [googleReviewLink, setGoogleReviewLink] = useState(() => 
-    localStorage.getItem('crm_google_review_link') || 'https://g.page/r/coworking-austin/review'
+    localStorage.getItem('crm_google_review_link') || ''
   )
   const [reviewRequests, setReviewRequests] = useState<ReviewRequest[]>(() => {
     const saved = localStorage.getItem('crm_review_requests')
@@ -2565,6 +2566,7 @@ export default function CrmPortal() {
     const startDate = String(data.get('startDate') || '')
     const budget = String(data.get('budget') || '').trim()
     const source = String(data.get('source') || '').trim()
+    const isEventDeal = String(data.get('pipeline') || '') === 'events'
 
     if (!name || !email) {
       showToast('Name and email are required.', 'warn')
@@ -2582,7 +2584,7 @@ export default function CrmPortal() {
       interest,
       teamSize,
       startDate,
-      status: 'New Inquiry',
+      status: isEventDeal ? 'Quote Requested' : 'New Inquiry',
       urgencyScore: 60,
       intentScore: 50,
       summary: '',
@@ -3283,7 +3285,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
               )}
 
               <p className="crm-row-sub" style={{ margin: '0 0 12px', whiteSpace: 'normal' }}>
-                Credentials are sent to the server and stored there, never in this browser. Storing a credential does not connect anything: live sync is not built for these providers in this release. Use Import &amp; Migration to bring their data in by CSV.
+                Stripe and Twilio use your own account keys, stored on your server and never in this browser. Workspace platforms and Kisi have no live sync in this release: bring their data in by CSV under Import &amp; Migration.
               </p>
               <div style={{ display: 'grid', gap: '14px' }}>
                 {[
@@ -3307,14 +3309,16 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
                           <span className={`crm-badge tone-${stateMeta(item.state).tone}`} title={stateMeta(item.state).description}>
                             {stateMeta(item.state).label}
                           </span>
-                          <button 
-                            type="button" 
-                            className="button small secondary"
-                            style={{ minHeight: '26px', fontSize: '11px', padding: '0 8px', borderColor: 'var(--line)', background: '#fff' }}
-                            onClick={() => setActiveConfigConnector(isExpanded ? null : item.name)}
-                          >
-                            {isExpanded ? 'Hide ⚙️' : 'Configure ⚙️'}
-                          </button>
+                          {['stripe', 'twilio'].includes(item.id) ? (
+                            <button
+                              type="button"
+                              className="button small secondary"
+                              style={{ minHeight: '26px', fontSize: '11px', padding: '0 8px', borderColor: 'var(--line)', background: '#fff' }}
+                              onClick={() => setActiveConfigConnector(isExpanded ? null : item.name)}
+                            >
+                              {isExpanded ? 'Hide keys' : 'Add your keys'}
+                            </button>
+                          ) : null}
                           {['officernd', 'nexudus', 'deskworks'].includes(item.id) ? <button 
                             type="button" 
                             className="button small"
@@ -3826,7 +3830,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
             <button type="button" onClick={() => setLegalModal('security')} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--c-text-2)', fontSize: '12px', fontWeight: 500 }}>Security</button>
             <button type="button" onClick={() => setLegalModal('privacy')} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--c-text-2)', fontSize: '12px', fontWeight: 500 }}>Privacy</button>
             <a href="/community" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--c-text-2)', textDecoration: 'none' }}>Community &amp; Cloud</a>
-            <a href="mailto:ops@sellspace.ai" style={{ color: 'var(--c-text-2)', textDecoration: 'none' }}>Implementation Support</a>
+            {operationsContact && <a href={`mailto:${operationsContact}`} style={{ color: 'var(--c-text-2)', textDecoration: 'none' }}>Implementation Support</a>}
           </div>
         </footer>
       </main>

@@ -1,4 +1,6 @@
-export const SITE_URL = 'https://www.sellspace.ai'
+import { siteOrigin } from './siteOrigin.mjs'
+
+export const SITE_URL = siteOrigin(import.meta.env.VITE_SITE_URL)
 
 export type SeoRoute = {
   path: string
@@ -46,7 +48,7 @@ export const seoRoutes: SeoRoute[] = [
     path: '/community',
     title: 'SellSpace Community — Open-Source Coworking CRM (Apache-2.0)',
     description:
-      'SellSpace Community is the open-source Apache-2.0 CRM for coworking and flexible workspace operators. Self-host locally for free, or hire us for managed cloud hosting and implementation.',
+      'SellSpace Community is the open-source Apache-2.0 CRM for coworking and flexible workspace operators. Run it locally with Docker or on your own Supabase project.',
     keywords: [
       'open source coworking CRM',
       'self-hosted coworking CRM',
@@ -82,6 +84,7 @@ export function getSeoRoute(pathname: string) {
 }
 
 export function canonicalUrl(pathname: string) {
+  if (!SITE_URL) return null
   const normalizedPath = normalizePath(pathname)
   return normalizedPath === '/' ? `${SITE_URL}/` : `${SITE_URL}${normalizedPath}`
 }
@@ -128,6 +131,7 @@ function faqPageSchema() {
 }
 
 export function structuredDataForRoute(route: SeoRoute) {
+  if (!SITE_URL || route.path === '/app') return []
   const organization = {
     '@context': 'https://schema.org',
     '@type': 'Organization',

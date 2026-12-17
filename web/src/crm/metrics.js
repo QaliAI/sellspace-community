@@ -2,8 +2,9 @@
 // Everything here is derived from stored records. Nothing is invented: when the
 // data cannot support a number the function returns null and the UI says so.
 
-export const WON_STAGES = ['Won - Move-In Scheduled', 'Won - Active Member']
-export const LOST_STAGES = ['Lost']
+export const EVENT_STAGES = ['Quote Requested', 'Site Visit Scheduled', 'Quote Sent', 'Negotiating', 'Booked', 'Event Completed', 'Event Lost']
+export const WON_STAGES = ['Won - Move-In Scheduled', 'Won - Active Member', 'Booked', 'Event Completed']
+export const LOST_STAGES = ['Lost', 'Event Lost']
 export const NURTURE_STAGES = ['Nurture', 'Churn Rescue / VO Downgrade']
 export const TOUR_STAGES = ['Tour Scheduled', 'Tour Confirmed', 'Tour Completed']
 
@@ -34,6 +35,13 @@ const STAGE_PROBABILITY = {
   Nurture: 0.1,
   'Churn Rescue / VO Downgrade': 0.1,
   Lost: 0,
+  'Quote Requested': 0.2,
+  'Site Visit Scheduled': 0.3,
+  'Quote Sent': 0.5,
+  Negotiating: 0.75,
+  Booked: 1,
+  'Event Completed': 1,
+  'Event Lost': 0,
 }
 
 const STAGE_SUGGESTION = {
@@ -48,6 +56,11 @@ const STAGE_SUGGESTION = {
   'Won - Move-In Scheduled': 'Prepare move-in',
   Nurture: 'Check in',
   'Churn Rescue / VO Downgrade': 'Offer a retention option',
+  'Quote Requested': 'Send a quote',
+  'Site Visit Scheduled': 'Confirm the site visit',
+  'Quote Sent': 'Follow up on the quote',
+  Negotiating: 'Agree the terms',
+  Booked: 'Confirm setup and catering',
 }
 
 export function todayIso(now = new Date()) {
@@ -111,9 +124,22 @@ function parseMoney(value) {
   return Number.isFinite(amount) && amount > 0 ? amount : null
 }
 
+export function isEventLead(lead) {
+  return EVENT_STAGES.includes(lead.status)
+}
+
+// One-off value of a meeting room, event or day booking: the recorded quote
+// or budget. Null when nothing is recorded; no list price is guessed.
+export function leadEventValue(lead) {
+  if (!isEventLead(lead)) return null
+  return parseMoney(customValue(lead, 'budget'))
+}
+
 // Monthly value of a lead. A recorded budget wins; otherwise a list-price
-// estimate from product and team size, flagged as an estimate.
+// estimate from product and team size, flagged as an estimate. Event and
+// meeting-room bookings are one-off, so they add nothing to monthly figures.
 export function leadMonthlyValue(lead) {
+  if (isEventLead(lead)) return { amount: 0, basis: 'event' }
   const budget = parseMoney(customValue(lead, 'budget'))
   if (budget !== null) return { amount: budget, basis: 'budget' }
   const unit = DEFAULT_MONTHLY_PRICE[lead.interest] ?? DEFAULT_MONTHLY_PRICE_OTHER
@@ -242,6 +268,7 @@ export function buildDashboardSummary({
 } = {}) {
   const openLeads = leads.filter(isOpenLead)
   const wonLeads = leads.filter(isWonLead)
+  const openMembershipLeads = openLeads.filter(lead => !isEventLead(lead))
   const lostLeads = leads.filter(isLostLead)
   const newInquiries = leads.filter(lead => lead.status === 'New Inquiry')
   const unansweredInquiries = newInquiries.filter(lead => !hasReply(lead))
@@ -277,7 +304,7 @@ export function buildDashboardSummary({
   const projectedMrr = Math.round(
     openLeads.reduce((total, lead) => total + leadMonthlyValue(lead).amount * stageProbability(lead.status), 0),
   )
-  const wonMrr = sumValue(wonLeads)
+  const wonMrr = sumValue(wonLeads.filter(lead => !isEventLead(lead)))
   const estimatedValueCount = [...openLeads, ...wonLeads].filter(lead => leadMonthlyValue(lead).basis === 'estimate').length
 
   const draftProposals = proposals.filter(proposal => proposal.status === 'Draft')
@@ -320,6 +347,19 @@ export function buildDashboardSummary({
       activityByAction.set(action, (activityByAction.get(action) || 0) + 1)
     }
   }
+  const eventLeads = leads.filter(isEventLead)
+  const openEvents = eventLeads.filter(isOpenLead)
+  const bookedEvents = eventLeads.filter(isWonLead)
+  const sumQuotes = list => list.reduce((total, lead) => total + (leadEventValue(lead) || 0), 0)
+  const events = {
+    open: openEvents.length,
+    booked: bookedEvents.length,
+    lost: eventLeads.filter(isLostLead).length,
+    openQuoteValue: sumQuotes(openEvents),
+    bookedValue: sumQuotes(bookedEvents),
+    unquoted: openEvents.filter(lead => leadEventValue(lead) === null).length,
+  }
+
   const salesActivity = [...activityByAction.entries()]
     .map(([action, count]) => ({ action, count }))
     .sort((a, b) => b.count - a.count || a.action.localeCompare(b.action))
@@ -329,6 +369,7 @@ export function buildDashboardSummary({
     counts: {
       leads: leads.length,
       open: openLeads.length,
+      openMemberships: openMembershipLeads.length,
       won: wonLeads.length,
       lost: lostLeads.length,
       newInquiries: newInquiries.length,
@@ -368,6 +409,7 @@ export function buildDashboardSummary({
     sourcePerformance,
     locationPerformance,
     inventoryByType,
+    events,
     activityLast7Days,
     salesActivity,
   }
@@ -389,8 +431,10 @@ export function filterAndSortLeads(leads, options = {}, context = {}) {
   const filtered = leads.filter(lead => {
     if (stage === 'open' && !isOpenLead(lead)) return false
     if (stage === 'won' && !isWonLead(lead)) return false
+    if (stage === 'events' && !isEventLead(lead)) return false
+    if (stage === 'memberships' && isEventLead(lead)) return false
     if (stage === 'lost' && !isLostLead(lead)) return false
-    if (!['all', 'open', 'won', 'lost'].includes(stage) && lead.status !== stage) return false
+    if (!['all', 'open', 'won', 'lost', 'events', 'memberships'].includes(stage) && lead.status !== stage) return false
     if (source !== 'all' && (lead.source || 'Unknown') !== source) return false
     if (interest !== 'all' && lead.interest !== interest) return false
     if (!needle) return true
@@ -416,7 +460,8 @@ export function filterAndSortLeads(leads, options = {}, context = {}) {
   if (sort === 'name') {
     sorted.sort(byName)
   } else if (sort === 'value') {
-    sorted.sort((a, b) => leadMonthlyValue(b).amount - leadMonthlyValue(a).amount || byName(a, b))
+    const sortValue = lead => (isEventLead(lead) ? leadEventValue(lead) || 0 : leadMonthlyValue(lead).amount)
+    sorted.sort((a, b) => sortValue(b) - sortValue(a) || byName(a, b))
   } else if (sort === 'stage') {
     const rank = lead => {
       const index = stageOrder.indexOf(lead.status)

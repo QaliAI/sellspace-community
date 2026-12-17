@@ -1,6 +1,6 @@
 // Starts a disposable, fully local Supabase-compatible backend in Docker for
 // development and for the end-to-end persistence test. Nothing here touches a
-// hosted Supabase project, and every secret is generated fresh on each run.
+// hosted Supabase project. Each new stack generates fresh local secrets.
 //
 //   node scripts/local-supabase/start.mjs     # start, apply schema, write env
 //   node scripts/local-supabase/stop.mjs      # remove the containers
@@ -12,8 +12,7 @@
 // scripts/local-supabase/.env.local (gitignored), which `npm run dev:api` and
 // the Vite dev server read.
 //
-// WARNING: the database is wiped and recreated from web/supabase_schema.sql
-// and web/supabase/migrations/*.sql on every start.
+// An existing local stack is preserved unless the operator explicitly runs --reset.
 
 import { execFileSync } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
@@ -74,8 +73,13 @@ const now = Math.floor(Date.now() / 1000)
 const anonKey = signJwt({ role: 'anon', iss: 'supabase-local', iat: now, exp: now + 60 * 60 * 24 * 30 }, jwtSecret)
 const serviceKey = signJwt({ role: 'service_role', iss: 'supabase-local', iat: now, exp: now + 60 * 60 * 24 * 30 }, jwtSecret)
 
-console.log('Removing any previous local stack...')
-for (const name of [REST, AUTH, DB]) tryDocker('rm', '-f', name)
+const containerNames = docker('container', 'ls', '--all', '--format', '{{.Names}}').split(/\r?\n/)
+const existing = [REST, AUTH, DB].filter(name => containerNames.includes(name))
+if (existing.length && !process.argv.includes('--reset')) {
+  console.error('A local SellSpace stack already exists. Back up any data you need before running npm run local:supabase -- --reset.')
+  process.exit(1)
+}
+for (const name of existing) docker('rm', '-f', name)
 if (!tryDocker('network', 'inspect', NETWORK)) docker('network', 'create', NETWORK)
 
 console.log('Starting Postgres...')
