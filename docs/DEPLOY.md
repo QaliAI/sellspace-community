@@ -50,7 +50,9 @@ In Supabase, open **Authentication → URL Configuration**:
 - **Site URL**: your app's address, for example `https://crm.yourspace.com`
 - **Redirect URLs**: add `https://crm.yourspace.com/app`
 
-Keep **email confirmation** on. Supabase's built-in email sender is limited to a handful of messages an hour, which is fine for a small team. For more, add your own SMTP provider under **Authentication → Emails**.
+Keep **email confirmation** on, and **set up your own email sending before you invite anyone**. Supabase's built-in sender is a test service: it only delivers to the email addresses of members of your Supabase organization, with a very low hourly limit. Staff and anyone else would never receive the confirmation email and could not finish signing up.
+
+Under **Authentication → Emails → SMTP Settings**, enter the SMTP details from any email provider (for example Resend, Postmark, Amazon SES, or your Google Workspace or Microsoft 365 mail). Then sign up a test account with an address outside your Supabase organization and check the confirmation email arrives and its link opens your CRM.
 
 ## 5. Open it and set up your space
 

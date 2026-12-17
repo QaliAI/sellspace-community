@@ -1112,16 +1112,35 @@ export default function CrmPortal() {
   const saveContext = useRef({ isCloudActive, activeWorkspaceId, isDemoPresentationMode, locationIds: [] as string[] })
   saveContext.current = { isCloudActive, activeWorkspaceId, isDemoPresentationMode, locationIds: locations.map(location => location.id) }
   const canWriteToCloud = Boolean(supabase) && isCloudActive && !isSandboxWorkspace(activeWorkspaceId, isDemoPresentationMode)
+  // What each table last held in the database, so unchanged data is not written
+  // again. The first call per table after loading is the data that was just
+  // read, so it is recorded instead of echoed back to the server.
+  const lastSavedRef = useRef<Partial<Record<PersistedTable, string>>>({})
+  const pageClosingRef = useRef(false)
+  useEffect(() => {
+    const markClosing = () => { pageClosingRef.current = true }
+    window.addEventListener('pagehide', markClosing)
+    return () => window.removeEventListener('pagehide', markClosing)
+  }, [])
   const saveRows = useCallback(async (table: PersistedTable, items: unknown[]) => {
     const context = saveContext.current
     if (!supabase || !context.isCloudActive || isSandboxWorkspace(context.activeWorkspaceId, context.isDemoPresentationMode)) return
     const rows = toDbRows(table, items, context.activeWorkspaceId, { locationIds: context.locationIds })
-    if (rows.length === 0) return
-    const { error } = await supabase.from(table).upsert(rows)
-    if (error) {
-      console.error(`Saving ${table} failed:`, error.message)
-      setSaveError(`Some changes were not saved (${table.replace(/_/g, ' ')}). Check your connection and try again.`)
+    const snapshot = JSON.stringify(rows)
+    if (lastSavedRef.current[table] === undefined) {
+      lastSavedRef.current[table] = snapshot
+      return
     }
+    if (rows.length === 0 || lastSavedRef.current[table] === snapshot) return
+    const { error } = await supabase.from(table).upsert(rows)
+    if (!error) {
+      lastSavedRef.current[table] = snapshot
+      return
+    }
+    // A request cut off because the page is closing is not a failed save to report.
+    if (pageClosingRef.current) return
+    console.error(`Saving ${table} failed:`, error.message)
+    setSaveError(`Some changes were not saved (${table.replace(/_/g, ' ')}). Check your connection and try again.`)
   }, [])
 
   // Effect to persist changes

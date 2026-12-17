@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: public.ecr.aws/supabase/postgres:17.11.0.006
+        image: ghcr.io/supabase/postgres:17.11.0.006
         env:
           POSTGRES_PASSWORD: postgres
         options: >-
@@ -64,3 +64,55 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:e2e
+      - name: Verify a fresh install with email confirmation
+        working-directory: ${{ steps.release.outputs.directory }}
+        env:
+          LIVE_E2E_BASE_URL: http://127.0.0.1:5174
+          LIVE_E2E_MAILPIT_URL: http://127.0.0.1:54324
+          LOCAL_DB_IMAGE: ghcr.io/supabase/postgres:17.11.0.006
+          LOCAL_AUTH_IMAGE: ghcr.io/supabase/gotrue:v2.197.0
+          LOCAL_REST_IMAGE: ghcr.io/supabase/postgrest:v16.5
+          LOCAL_MAIL_IMAGE: ghcr.io/supabase/mailpit:v1.31.3
+        shell: bash
+        run: |
+          stack_log="$RUNNER_TEMP/sellspace-stack.log"
+          api_log="$RUNNER_TEMP/sellspace-api.log"
+          web_log="$RUNNER_TEMP/sellspace-web.log"
+          pids=()
+          cleanup() {
+            result=$?
+            if (( result != 0 )); then
+              for log in "$stack_log" "$api_log" "$web_log"; do
+                if [[ -f "$log" ]]; then tail -n 60 "$log"; fi
+              done
+            fi
+            for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+            npm run local:supabase:stop
+          }
+          trap cleanup EXIT
+          wait_for() {
+            local url="$1"
+            shift
+            for ((attempt=0; attempt<120; attempt++)); do
+              for pid in "$@"; do
+                if ! kill -0 "$pid" 2>/dev/null; then
+                  echo "A dependency stopped while waiting for $url"
+                  return 1
+                fi
+              done
+              if curl --silent --fail --max-time 2 "$url" >/dev/null; then return; fi
+              sleep 2
+            done
+            echo "Timed out waiting for $url"
+            return 1
+          }
+          node scripts/local-supabase/start.mjs --confirm-email >"$stack_log" 2>&1 &
+          pids+=("$!")
+          wait_for http://127.0.0.1:54321/auth/v1/health "${pids[0]}"
+          npm run dev:api:local >"$api_log" 2>&1 &
+          pids+=("$!")
+          npm run dev:local --prefix web >"$web_log" 2>&1 &
+          pids+=("$!")
+          wait_for "$LIVE_E2E_BASE_URL/app" "${pids[2]}"
+          wait_for "$LIVE_E2E_BASE_URL/api/automations" "${pids[1]}" "${pids[2]}"
+          npm run test:e2e --prefix web -- golden-live.spec.ts --workers=1
