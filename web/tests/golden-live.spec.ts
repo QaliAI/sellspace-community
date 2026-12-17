@@ -14,6 +14,13 @@ import { fileURLToPath } from 'node:url'
 // Skipped when LIVE_E2E_BASE_URL is not set.
 
 const base = process.env.LIVE_E2E_BASE_URL || ''
+const mailpit = process.env.LIVE_E2E_MAILPIT_URL
+if (mailpit) {
+  const mailbox = new URL(mailpit)
+  if (mailbox.protocol !== 'http:' || mailbox.hostname !== '127.0.0.1') {
+    throw new Error('LIVE_E2E_MAILPIT_URL must point to a local test mailbox.')
+  }
+}
 test.skip(!base, 'LIVE_E2E_BASE_URL is not set; this test needs the local Supabase stack.')
 test.describe.configure({ mode: 'serial' })
 
@@ -21,6 +28,34 @@ const stamp = Date.now()
 const owner = { email: `owner-${stamp}@example.test`, password: `local-${stamp}-pw`, workspace: `Golden Cowork ${stamp}` }
 const rival = { email: `rival-${stamp}@example.test`, password: `local-${stamp}-pw2`, workspace: `Rival Cowork ${stamp}` }
 const leadName = `Priya Natarajan ${stamp}`
+
+async function confirmEmail(page: Page, account: typeof owner, mailbox: string) {
+  await expect(page.getByText(/Please confirm your email/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Workspace Setup' })).toHaveCount(0)
+
+  const search = new URL('/api/v1/search', mailbox)
+  search.searchParams.set('query', `to:${account.email}`)
+  let id: string | undefined
+  await expect.poll(async () => {
+    const response = await page.request.get(search.href)
+    if (!response.ok()) return false
+    const result = await response.json() as { messages: { ID: string }[] }
+    id = result.messages?.[0]?.ID
+    return Boolean(id)
+  }, { message: 'GoTrue should deliver a confirmation to the local test inbox' }).toBe(true)
+  const message = await page.request.get(new URL(`/api/v1/message/${id}`, mailbox).href)
+  expect(message.ok()).toBeTruthy()
+  const content = await message.json() as { HTML: string }
+  const link = content.HTML.match(/href="([^"]+\/auth\/v1\/verify\?[^"]+)"/)?.[1]
+  if (!link) throw new Error('The confirmation email did not contain a verification link.')
+  const verification = new URL(link.replaceAll('&amp;', '&'))
+  expect(verification.hostname).toBe('127.0.0.1')
+  await page.goto(verification.href)
+  expect(new URL(page.url()).pathname).toBe('/app')
+  await page.getByPlaceholder('operator@brand.com').fill(account.email)
+  await page.getByPlaceholder('••••••••').fill(account.password)
+  await page.getByRole('button', { name: /Sign In to Console/ }).click()
+}
 
 async function signUp(page: Page, account: typeof owner) {
   await page.goto(`${base}/app`)
@@ -31,6 +66,7 @@ async function signUp(page: Page, account: typeof owner) {
   await page.getByPlaceholder('operator@brand.com').fill(account.email)
   await page.getByPlaceholder('••••••••').fill(account.password)
   await page.getByRole('button', { name: /Create Active Workspace/ }).click()
+  if (mailpit) await confirmEmail(page, account, mailpit)
   await completeOnboarding(page, account)
 }
 

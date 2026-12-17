@@ -27,17 +27,32 @@ const NETWORK = 'sellspace-local'
 const DB = 'sellspace-local-db'
 const AUTH = 'sellspace-local-auth'
 const REST = 'sellspace-local-rest'
+const MAIL = 'sellspace-local-mailpit'
+const confirmEmail = process.argv.includes('--confirm-email')
+const appUrl = process.env.LOCAL_SUPABASE_APP_URL || 'http://127.0.0.1:5174/app'
 const DB_PORT = Number(process.env.LOCAL_DB_PORT || 54322)
 const AUTH_PORT = 54329 + 1000
 const REST_PORT = 54329 + 1001
 const API_PORT = Number(process.env.LOCAL_SUPABASE_PORT || 54321)
+const MAIL_PORT = Number(process.env.LOCAL_MAILPIT_PORT || 54324)
 const IMAGES = {
   db: process.env.LOCAL_DB_IMAGE || 'public.ecr.aws/supabase/postgres:17.11.0.006',
   auth: process.env.LOCAL_AUTH_IMAGE || 'public.ecr.aws/supabase/gotrue:v2.197.0',
   rest: process.env.LOCAL_REST_IMAGE || 'public.ecr.aws/supabase/postgrest:v16.5',
+  mail: process.env.LOCAL_MAIL_IMAGE || 'public.ecr.aws/supabase/mailpit:v1.31.3',
 }
 
-const docker = (...args) => execFileSync('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim()
+function runDocker(args, input) {
+  try {
+    return execFileSync('docker', args, { input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] }).toString().trim()
+  } catch (error) {
+    // The underlying exception includes command arguments, such as database passwords.
+    const detail = error.stderr?.toString().trim() || error.code || 'unknown error'
+    throw new Error(`Docker ${args[0]} failed: ${detail}`)
+  }
+}
+
+const docker = (...args) => runDocker(args)
 const tryDocker = (...args) => { try { return docker(...args) } catch { return '' } }
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -61,10 +76,7 @@ async function waitFor(check, label, attempts = 60) {
 }
 
 function psql(sql, password) {
-  return execFileSync('docker', ['exec', '-i', '-e', `PGPASSWORD=${password}`, DB, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-h', '127.0.0.1', '-d', 'postgres', '-q'], {
-    input: sql,
-    stdio: ['pipe', 'pipe', 'pipe'],
-  }).toString()
+  return runDocker(['exec', '-i', '-e', `PGPASSWORD=${password}`, DB, 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-h', '127.0.0.1', '-d', 'postgres', '-q'], sql)
 }
 
 const password = randomBytes(18).toString('base64url')
@@ -74,7 +86,7 @@ const anonKey = signJwt({ role: 'anon', iss: 'supabase-local', iat: now, exp: no
 const serviceKey = signJwt({ role: 'service_role', iss: 'supabase-local', iat: now, exp: now + 60 * 60 * 24 * 30 }, jwtSecret)
 
 const containerNames = docker('container', 'ls', '--all', '--format', '{{.Names}}').split(/\r?\n/)
-const existing = [REST, AUTH, DB].filter(name => containerNames.includes(name))
+const existing = [REST, AUTH, DB, MAIL].filter(name => containerNames.includes(name))
 if (existing.length && !process.argv.includes('--reset')) {
   console.error('A local SellSpace stack already exists. Back up any data you need before running npm run local:supabase -- --reset.')
   process.exit(1)
@@ -94,17 +106,32 @@ for (const role of ['supabase_auth_admin', 'authenticator']) {
   docker('exec', DB, 'psql', '-U', 'supabase_admin', '-h', '127.0.0.1', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', `ALTER ROLE ${role} WITH LOGIN PASSWORD '${password}'`)
 }
 
+const mailSettings = []
+if (confirmEmail) {
+  docker('run', '-d', '--name', MAIL, '--network', NETWORK, '-p', `127.0.0.1:${MAIL_PORT}:8025`, IMAGES.mail)
+  mailSettings.push(
+    '-e', `GOTRUE_SMTP_HOST=${MAIL}`, '-e', 'GOTRUE_SMTP_PORT=1025',
+    '-e', 'GOTRUE_SMTP_ADMIN_EMAIL=sellspace@example.test',
+    '-e', 'GOTRUE_MAILER_URLPATHS_CONFIRMATION=/auth/v1/verify',
+  )
+  await waitFor(async () => {
+    try { return (await fetch(`http://127.0.0.1:${MAIL_PORT}/livez`)).ok } catch { return false }
+  }, 'Mailpit')
+}
+
 console.log('Starting GoTrue (auth)...')
 docker('run', '-d', '--name', AUTH, '--network', NETWORK, '-p', `127.0.0.1:${AUTH_PORT}:9999`,
   '-e', 'GOTRUE_API_HOST=0.0.0.0', '-e', 'PORT=9999',
   '-e', 'GOTRUE_DB_DRIVER=postgres',
   '-e', `GOTRUE_DB_DATABASE_URL=postgres://supabase_auth_admin:${password}@${DB}:5432/postgres`,
   '-e', `API_EXTERNAL_URL=http://127.0.0.1:${API_PORT}/auth/v1`,
-  '-e', 'GOTRUE_SITE_URL=http://127.0.0.1:5173',
+  '-e', `GOTRUE_SITE_URL=${appUrl}`,
+  '-e', `GOTRUE_URI_ALLOW_LIST=${appUrl}`,
   '-e', `GOTRUE_JWT_SECRET=${jwtSecret}`, '-e', 'GOTRUE_JWT_EXP=3600', '-e', 'GOTRUE_JWT_AUD=authenticated',
   '-e', 'GOTRUE_JWT_DEFAULT_GROUP_NAME=authenticated', '-e', 'GOTRUE_JWT_ADMIN_ROLES=service_role',
   '-e', 'GOTRUE_DISABLE_SIGNUP=false', '-e', 'GOTRUE_EXTERNAL_EMAIL_ENABLED=true',
-  '-e', 'GOTRUE_MAILER_AUTOCONFIRM=true', '-e', 'GOTRUE_SMS_AUTOCONFIRM=true',
+  '-e', `GOTRUE_MAILER_AUTOCONFIRM=${!confirmEmail}`, '-e', 'GOTRUE_SMS_AUTOCONFIRM=true',
+  ...mailSettings,
   IMAGES.auth)
 await waitFor(async () => {
   try { return (await fetch(`http://127.0.0.1:${AUTH_PORT}/health`)).ok } catch { return false }

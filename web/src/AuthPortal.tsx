@@ -72,6 +72,7 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
+          options: { emailRedirectTo: new URL('/app', window.location.origin).href },
         })
 
         if (error) throw error
