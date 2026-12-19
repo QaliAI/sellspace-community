@@ -30,7 +30,7 @@ const rival = { email: `rival-${stamp}@example.test`, password: `local-${stamp}-
 const leadName = `Priya Natarajan ${stamp}`
 
 async function confirmEmail(page: Page, account: typeof owner, mailbox: string) {
-  await expect(page.getByText(/Please confirm your email/)).toBeVisible()
+  await expect(page.getByText(/Open the confirmation email we sent/)).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Workspace Setup' })).toHaveCount(0)
 
   const search = new URL('/api/v1/search', mailbox)
@@ -82,7 +82,7 @@ async function completeOnboarding(page: Page, account: typeof owner) {
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByText('Step 3 of 3')).toBeVisible()
   await page.getByRole('button', { name: 'Open Workspace' }).click({ timeout: 20_000 })
-  await expect(page.getByRole('heading', { name: `${account.workspace} Center CRM` })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { level: 1, name: `${account.workspace} Center`, exact: true })).toBeVisible({ timeout: 20_000 })
 }
 
 async function signIn(page: Page, account: typeof owner) {
@@ -93,7 +93,7 @@ async function signIn(page: Page, account: typeof owner) {
   await page.getByLabel('Password').fill(account.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   // Provisioning creates "<name> Central"; the wizard adds "<name> Center". Either may be selected first.
-  await expect(page.getByRole('heading', { level: 1, name: new RegExp(`^${account.workspace} Cent(ral|er) CRM$`) })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { level: 1, name: new RegExp(`^${account.workspace} Cent(ral|er)$`) })).toBeVisible({ timeout: 20_000 })
 }
 
 async function openLeads(page: Page) {
