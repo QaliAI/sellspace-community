@@ -120,7 +120,7 @@ export async function signOutEverywhereLocal() {
     if (supabase) await supabase.auth.signOut()
   } finally {
     try {
-      // The CRM mirrors records into browser storage. Clear them so the next
+      // Clear older versions’ cached records so the next
       // person on a shared front-desk computer cannot read them. The last-used
       // workspace id and the setup flag are tenant state too. A pending
       // invitation is kept on purpose: the wrong-account path has to survive a

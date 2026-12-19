@@ -14,15 +14,6 @@ test('operator can complete setup wizard, toggle demo mode, import CSV, and roll
   })
 
   await page.goto('/app')
-  await page.evaluate(() => {
-    const session = window.localStorage.getItem('sellspace_auth_session')
-    window.localStorage.clear()
-    if (session) {
-      window.localStorage.setItem('sellspace_auth_session', session)
-    }
-  })
-  await page.reload()
-
   // 1. Streamlined 3-Step Workspace Setup Wizard
   await expect(page.getByRole('heading', { name: 'Workspace Setup' })).toBeVisible()
   await page.getByLabel('Company / Brand Name').fill('Austin Space')

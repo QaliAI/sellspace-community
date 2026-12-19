@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
-import { capturePendingInvite, signOutEverywhereLocal } from './crm/team/teamSession'
+import { chooseWorkspace, capturePendingInvite, signOutEverywhereLocal } from './crm/team/teamSession'
 import CrmPortal from './CrmPortal'
 import { ErrorBoundary } from './ErrorBoundary'
 import AuthPortal from './AuthPortal'
@@ -17,7 +17,8 @@ const demoAuthSession: AuthSession = {
   workspaceId: 'mock-workspace-uuid-12345',
 }
 
-function savedSession(): AuthSession | null {
+function developmentFixture(): AuthSession | null {
+  if (supabase || !import.meta.env.DEV) return null
   try {
     const saved = localStorage.getItem('sellspace_auth_session')
     return saved ? JSON.parse(saved) : null
@@ -111,10 +112,34 @@ export default function App() {
   const isCrm = isDemo || pathname.startsWith('/app')
   // Move an invitation token from the URL fragment into storage before anything renders.
   useState(() => (isCrm && !isDemo ? capturePendingInvite() : null))
-  const [session, setSession] = useState<AuthSession | null>(() => (isDemo ? demoAuthSession : savedSession()))
+  const [session, setSession] = useState<AuthSession | null>(() => isDemo ? demoAuthSession : developmentFixture())
+  const [restoring, setRestoring] = useState(Boolean(isCrm && !isDemo && supabase && !recoveryLink))
+  useEffect(() => {
+    if (!supabase || !restoring) return
+    const client = supabase
+    let cancelled = false
+    void (async () => {
+      try {
+        // Supabase owns authentication. Never trust or duplicate a locally serialized user.
+        localStorage.removeItem('sellspace_auth_session')
+        const { data } = await client.auth.getSession()
+        const user = data.session?.user
+        if (!user || cancelled) return
+        const workspaceId = await chooseWorkspace(user.id)
+        if (!cancelled && workspaceId) setSession({user:{id:user.id,email:user.email || ''},workspaceId})
+      } catch {
+        // An unavailable session falls back to explicit sign-in.
+      } finally {
+        if (!cancelled) setRestoring(false)
+      }
+    })()
+    return () => { cancelled = true }
+  }, [restoring])
   const brandedWorkspace = useBrandedWorkspace(isCrm && !isDemo)
 
   if (isCrm && !isDemo && supabase && recoveryLink) return <PasswordRecovery />
+
+  if (restoring) return <p role="status">Checking workspace access…</p>
 
   if (!isCrm && PublicSite) {
     return (
@@ -127,7 +152,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       {session ? (
-        <CrmPortal />
+        <CrmPortal activeWorkspaceId={session.workspaceId} />
       ) : (
         <AuthPortal onAuthSuccess={setSession} brandedWorkspace={brandedWorkspace} />
       )}

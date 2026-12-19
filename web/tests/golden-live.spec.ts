@@ -122,6 +122,8 @@ test('owner signs up, works a lead, and the work persists', async ({ page }) => 
   await form.getByRole('button', { name: 'Create Lead Record' }).click()
   await expect(page.getByRole('heading', { name: leadName })).toBeVisible()
 
+  expect(await page.evaluate(() => [localStorage.getItem('sellspace_auth_session'), localStorage.getItem('crm_leads')])).toEqual([null, null])
+
   // Stage change, task, note.
   await page.getByLabel('Pipeline stage').selectOption('Qualified')
   await page.getByLabel('Task title').fill('Call about parking')

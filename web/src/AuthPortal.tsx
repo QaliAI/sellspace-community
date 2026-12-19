@@ -95,8 +95,6 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
             workspaceId: resolved.workspaceId
           }
 
-          localStorage.setItem('sellspace_auth_session', JSON.stringify(session))
-          localStorage.setItem('sellspace_demo_mode', 'false') // Explicitly clean slate
           onAuthSuccess(session)
         }
       } else {
@@ -141,8 +139,6 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
             workspaceId: targetWorkspaceId
           }
 
-          localStorage.setItem('sellspace_auth_session', JSON.stringify(session))
-          localStorage.setItem('sellspace_demo_mode', 'false') // Explicitly clean slate
           onAuthSuccess(session)
         }
       }

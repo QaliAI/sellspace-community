@@ -91,7 +91,8 @@ test('missing Stripe credentials do not return a checkout.stripe.com URL', async
   await stripeHandler(request, response);
   assert.equal(response.statusCode, 503);
   assert.equal(response.payload.url, null);
-  assert.equal(JSON.stringify(response.payload).includes('checkout.stripe.com'), false);
+  assert.equal(response.payload.checkoutUrl, undefined);
+  assert.doesNotMatch(JSON.stringify(response.payload), /checkout[.]stripe[.]com/i);
 });
 
 test('Community Edition does not create a SellSpace subscription checkout', async () => {

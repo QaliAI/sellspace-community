@@ -177,10 +177,15 @@ const routes = [
 ]
 const gateway = http.createServer((request, response) => {
   const route = routes.find(item => request.url.startsWith(item.prefix))
-  const origin = request.headers.origin || '*'
+  const origin = new URL(appUrl).origin
+  if (request.headers.origin && request.headers.origin !== origin) {
+    response.writeHead(403)
+    response.end()
+    return
+  }
   const cors = {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Credentials': 'true',
+    'Vary': 'Origin',
     'Access-Control-Allow-Headers': request.headers['access-control-request-headers'] || '*',
     'Access-Control-Allow-Methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
     'Access-Control-Expose-Headers': 'Content-Range, X-Total-Count',

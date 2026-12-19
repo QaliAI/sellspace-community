@@ -26,6 +26,16 @@ import {
   TOUR_STAGES,
 } from '../metrics'
 
+function webLink(value: string) {
+  try {
+    const text = value.trim()
+    const link = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : 'https://' + text)
+    if (link.username || link.password) return null
+    if (link.href.startsWith('https://') || link.href.startsWith('http://')) return link.href
+  } catch { /* Leave malformed custom fields as plain text. */ }
+  return null
+}
+
 export interface LeadsViewProps {
   brandName: string;
   isSample: boolean;
@@ -1332,6 +1342,7 @@ export function LeadsView({
                         const value = (lead[field.keyName] !== undefined && lead[field.keyName] !== null)
                           ? String(lead[field.keyName])
                           : ''
+                        const link = field.type === 'url' ? webLink(value) : null
                         return (
                           <label key={field.id} style={{ display: 'grid', gap: '4px', fontWeight: '800', fontSize: '13px' }}>
                             {field.fieldName}
@@ -1352,9 +1363,9 @@ export function LeadsView({
                                 }}
                                 style={{ flex: 1, padding: '8px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
                               />
-                              {field.type === 'url' && value && (
+                              {link && (
                                 <a
-                                  href={String(value).startsWith('http') ? String(value) : `https://${value}`}
+                                  href={link}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="button small secondary"

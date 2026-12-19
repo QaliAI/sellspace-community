@@ -81,44 +81,24 @@ const DEFAULT_DASHBOARD_WIDGETS = [
   'integration-health',
 ]
 
-// Main Operator Dashboard App Portal Component
-// A public demo must never read or replace a signed-in operator's cached records.
-const sampleStorage = new Map<string, string>([
-  ['sellspace_onboarding_complete', 'true'], ['sellspace_demo_mode', 'true'],
-])
-const workspaceStorage = window.location.pathname.startsWith('/demo') ? {
-  getItem: (key: string) => sampleStorage.get(key) ?? null,
-  setItem: (key: string, value: string) => { sampleStorage.set(key, value) },
-  removeItem: (key: string) => { sampleStorage.delete(key) },
-} : window.localStorage
-
-export default function CrmPortal() {
-  // Multi-tenant Active Workspace scoping
-  const [activeWorkspaceId] = useState<string>(() => {
-    try {
-      const saved = workspaceStorage.getItem('sellspace_auth_session')
-      return saved ? JSON.parse(saved).workspaceId : MOCK_WORKSPACE_ID
-    } catch {
-      return MOCK_WORKSPACE_ID
-    }
-  })
+// Workspace records live in React state. The demo is discarded on navigation.
+export default function CrmPortal({ activeWorkspaceId }: { activeWorkspaceId: string }) {
+  const isDemoPresentationMode = window.location.pathname.startsWith('/demo')
+  const setupComplete = isDemoPresentationMode || (!supabase && import.meta.env.DEV &&
+    localStorage.getItem('sellspace_onboarding_complete') === 'true')
 
   const writer = useRef<ReturnType<typeof createWriter> | null>(null)
   const [readOnly, setReadOnly] = useState(false)
   const [isHydrated, setIsHydrated] = useState(false)
 
-  // Local storage state keys
+  // Start with an empty workspace unless this is the sample application.
   const [locations, setLocations] = useState<Location[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_locations')
-    return saved ? JSON.parse(saved) : defaultLocations
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultLocations
   })
   const [inventory, setInventory] = useState<InventoryUnit[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_inventory')
-    return saved ? JSON.parse(saved) : defaultInventory
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultInventory
   })
   const [toasts, setToasts] = useState<Array<{ id: number; message: string; tone: 'info' | 'ok' | 'warn' | 'danger' }>>([])
   const [legalModal, setLegalModal] = useState<'security' | 'privacy' | null>(null)
@@ -167,50 +147,36 @@ export default function CrmPortal() {
   }
 
   const [leads, setLeads] = useState<Lead[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_leads')
-    return saved ? JSON.parse(saved) : defaultLeads
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultLeads
   })
   const [tours, setTours] = useState<Tour[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_tours')
-    return saved ? JSON.parse(saved) : defaultTours
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultTours
   })
   const [brokers, setBrokers] = useState<Broker[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_brokers')
-    return saved ? JSON.parse(saved) : defaultBrokers
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultBrokers
   })
   const [isCloudActive, setIsCloudActive] = useState(false)
   const [automations, setAutomations] = useState<Automation[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_automations')
-    return saved ? JSON.parse(saved) : defaultAutomations
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultAutomations
   })
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_audit_logs')
-    return saved ? JSON.parse(saved) : []
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return []
   })
 
   const [customFields, setCustomFields] = useState<CustomField[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_custom_fields')
-    return saved ? JSON.parse(saved) : []
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return []
   })
 
   // Proposal and task states
   const [proposals, setProposals] = useState<ProposalQuote[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_proposals')
-    return saved ? JSON.parse(saved) : [
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return [
       {
         id: 'prop-default-1',
         leadId: 'lead-1',
@@ -233,53 +199,39 @@ export default function CrmPortal() {
   })
   
   const [tasks, setTasks] = useState<CrmTask[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_tasks')
-    return saved ? JSON.parse(saved) : defaultTasks
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultTasks
   })
 
   // AI Occupancy Intelligence states
   const [occupancyBriefs, setOccupancyBriefs] = useState<OccupancyBrief[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_occupancy_briefs')
-    return saved ? JSON.parse(saved) : defaultBriefs
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultBriefs
   })
   const [prospectSignals, setProspectSignals] = useState<ProspectSignal[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_prospect_signals')
-    return saved ? JSON.parse(saved) : defaultSignals
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultSignals
   })
   const [occupancyRecommendations, setOccupancyRecommendations] = useState<OccupancyRecommendation[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_occupancy_recs')
-    return saved ? JSON.parse(saved) : defaultRecommendations
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultRecommendations
   })
   const [integrationConnections, setIntegrationConnections] = useState<IntegrationConnection[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_integration_conns')
-    return saved ? JSON.parse(saved) : defaultConnections
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultConnections
   })
   const [integrationSyncLogs, setIntegrationSyncLogs] = useState<IntegrationSyncLog[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
-    if (isReal) return [];
-    const saved = workspaceStorage.getItem('crm_integration_sync_logs')
-    return saved ? JSON.parse(saved) : defaultSyncLogs
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    return defaultSyncLogs
   })
 
 
   const [activeProposalLeadId, setActiveProposalLeadId] = useState<string | null>(null)
 
   // Dynamic branding variables
-  const [brandName, setBrandName] = useState(() => workspaceStorage.getItem('crm_brand_name') || 'SellSpace')
-  const [brandLogo, setBrandLogo] = useState(() => workspaceStorage.getItem('crm_brand_logo') || '')
-  const [brandColor, setBrandColor] = useState<'green' | 'blue' | 'indigo' | 'purple' | 'orange' | 'charcoal' | 'rose'>(() => 
-    (workspaceStorage.getItem('crm_brand_color') as 'green' | 'blue' | 'indigo' | 'purple' | 'orange' | 'charcoal' | 'rose') || 'orange'
-  )
+  const [brandName, setBrandName] = useState(() => 'SellSpace')
+  const [brandLogo, setBrandLogo] = useState(() => '')
+  const [brandColor, setBrandColor] = useState<'green' | 'blue' | 'indigo' | 'purple' | 'orange' | 'charcoal' | 'rose'>('orange')
 
   // SellSpace AI Graph Ingestion state parameters
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false)
@@ -287,16 +239,15 @@ export default function CrmPortal() {
   const [isShortcutHelperOpen, setIsShortcutHelperOpen] = useState(false)
 
   // Zapier Outbound Integration state
-  const [zapierWebhookUrl, setZapierWebhookUrl] = useState(() => workspaceStorage.getItem('crm_zapier_webhook_url') || '')
+  const [zapierWebhookUrl, setZapierWebhookUrl] = useState(() => '')
 
   // Reputation variables
   const [googleReviewLink, setGoogleReviewLink] = useState(() => 
-    workspaceStorage.getItem('crm_google_review_link') || ''
+    ''
   )
   const [reviewRequests, setReviewRequests] = useState<ReviewRequest[]>(() => {
     if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
-    const saved = workspaceStorage.getItem('crm_review_requests')
-    return saved ? JSON.parse(saved) : [
+    return [
       { id: 'req-1', name: 'Sarah Jenkins', email: 'sarah.j@apextech.io', dateSent: '2026-05-28', sentiment: 'Happy', status: 'Reviewed' },
       { id: 'req-2', name: 'Alex Rivera', email: 'alex@riveradesigns.co', dateSent: '2026-05-29', sentiment: 'Happy', status: 'Opened' },
       { id: 'req-3', name: 'Marcus Sterling', email: 'm.sterling@sterlinglaw.com', dateSent: '2026-05-29', sentiment: 'Pending', status: 'Sent' },
@@ -305,16 +256,20 @@ export default function CrmPortal() {
   })
   const [googleReviews, setGoogleReviews] = useState<GoogleReview[]>(() => {
     if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
-    const saved = workspaceStorage.getItem('crm_google_reviews')
-    return saved ? JSON.parse(saved) : [
+    return [
       { id: 'rev-1', author: 'Sarah Jenkins', rating: 5, comment: 'Absolutely love Austin Tech Loft! The private office spaces are beautiful, and Sarah the Community Manager goes above and beyond to stage everything beautifully and keep our team happy.', date: '2026-05-28', responded: true, replyText: 'Thank you so much Sarah! It is a pleasure hosting Apex Tech here at our Austin Tech Loft location.' },
       { id: 'rev-2', author: 'Emily Vance', rating: 4, comment: 'Great coworking vibe and excellent meeting spaces. High-speed internet is solid. Dedicated desks are good value. Only complaint is parking is sometimes competitive during event days.', date: '2026-05-25', responded: false },
       { id: 'rev-3', author: 'David K.', rating: 5, comment: 'Super simple onboarding and Kisi access keys work perfectly. Best flex office location in Austin!', date: '2026-05-20', responded: false },
     ]
   })
   const [enabledDashboardWidgets, setEnabledDashboardWidgets] = useState<string[]>(() => {
-    const saved = workspaceStorage.getItem('crm_dashboard_widgets')
-    return saved ? JSON.parse(saved) : DEFAULT_DASHBOARD_WIDGETS
+    if (!isDemoPresentationMode) {
+      try {
+        const saved = JSON.parse(localStorage.getItem('crm_dashboard_widgets') || 'null')
+        if (Array.isArray(saved)) return DEFAULT_DASHBOARD_WIDGETS.filter(key => saved.includes(key))
+      } catch { /* Use defaults when preferences are unavailable. */ }
+    }
+    return DEFAULT_DASHBOARD_WIDGETS
   })
 
   // Selected state settings
@@ -325,21 +280,9 @@ export default function CrmPortal() {
   })
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null)
 
-  // Onboarding completeness tracking
-  const [isOnboardingComplete, setIsOnboardingComplete] = useState<boolean>(() => {
-    return workspaceStorage.getItem('sellspace_onboarding_complete') === 'true'
-  })
+  const [isOnboardingComplete, setIsOnboardingComplete] = useState(setupComplete)
+  const [onboardingStep, setOnboardingStep] = useState<number | null>(setupComplete ? null : 1)
 
-  // 7-Step Onboarding Wizard Step Tracking
-  const [onboardingStep, setOnboardingStep] = useState<number | null>(() => {
-    const complete = workspaceStorage.getItem('sellspace_onboarding_complete') === 'true'
-    return complete ? null : 1
-  })
-
-  // Demo Presentation Mode state
-  const [isDemoPresentationMode, setIsDemoPresentationMode] = useState<boolean>(() => {
-    return workspaceStorage.getItem('sellspace_demo_mode') === 'true'
-  })
   const isSandbox = isSandboxWorkspace(activeWorkspaceId, isDemoPresentationMode)
   // The synthetic demo records are all dated around DEMO_TODAY. Live workspaces use the real date.
   const crmToday = isSandbox ? DEMO_TODAY : todayIso()
@@ -351,16 +294,6 @@ export default function CrmPortal() {
     if (writer.current?.busy()) {
       setInviteMessage('Finish saving changes before switching workspaces.')
       return
-    }
-    try {
-      const saved = JSON.parse(workspaceStorage.getItem('sellspace_auth_session') || '{}')
-      workspaceStorage.setItem('sellspace_auth_session', JSON.stringify({ ...saved, workspaceId }))
-      // Records from the previous workspace must not be shown or saved into the next one.
-      for (const key of Object.keys(workspaceStorage)) {
-        if (key.startsWith('crm_') || key.startsWith('relations_')) workspaceStorage.removeItem(key)
-      }
-    } catch {
-      // storage unavailable; the reload below still reads the database
     }
     rememberWorkspace(workspaceId)
     window.location.reload()
@@ -541,7 +474,7 @@ export default function CrmPortal() {
     }
 
     if (!supabase) {
-      console.info('Supabase credentials missing. Operating in offline localStorage mode.');
+
       setIsHydrated(true);
       return;
     }
@@ -670,10 +603,8 @@ export default function CrmPortal() {
         if (brand.zapierWebhookUrl) setZapierWebhookUrl(brand.zapierWebhookUrl);
       }
 
-      // Setup state lives in the browser, so a returning operator on a new device
-      // would see the wizard again. A workspace that already holds data is set up.
+      // Existing records mean setup is complete on every device.
       if ((lds && lds.length > 0) || locs.length > 1 || (brands && brands.length > 0)) {
-        workspaceStorage.setItem('sellspace_onboarding_complete', 'true');
         setIsOnboardingComplete(true);
         setOnboardingStep(null);
       }
@@ -715,7 +646,6 @@ export default function CrmPortal() {
   // Effect to persist changes
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_locations', JSON.stringify(locations))
     if (canWriteToCloud) {
       const dbLocations = locations.map(l => {
         let capVal = null;
@@ -748,29 +678,25 @@ export default function CrmPortal() {
       });
       writer.current?.save('locations', dbLocations)
     }
-  }, [locations, activeWorkspaceId, isHydrated, canWriteToCloud, isCloudActive])
+  }, [locations, activeWorkspaceId, isHydrated, canWriteToCloud])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_inventory', JSON.stringify(inventory))
     void saveRows('inventory', inventory);
-  }, [inventory, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
+  }, [inventory, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_leads', JSON.stringify(leads))
     void saveRows('leads', leads);
-  }, [leads, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
+  }, [leads, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_tours', JSON.stringify(tours))
     void saveRows('tours', tours);
-  }, [tours, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
+  }, [tours, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_brokers', JSON.stringify(brokers))
     if (canWriteToCloud) {
       const dbBrokers = brokers.map(b => ({
         id: b.id,
@@ -787,23 +713,20 @@ export default function CrmPortal() {
       }));
       writer.current?.save('brokers', dbBrokers)
     }
-  }, [brokers, activeWorkspaceId, locations, isHydrated, canWriteToCloud, isCloudActive])
+  }, [brokers, activeWorkspaceId, locations, isHydrated, canWriteToCloud])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_automations', JSON.stringify(automations))
     void saveRows('automations', automations);
-  }, [automations, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
+  }, [automations, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_audit_logs', JSON.stringify(auditLogs))
     void saveRows('audit_logs', auditLogs);
-  }, [auditLogs, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
+  }, [auditLogs, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_custom_fields', JSON.stringify(customFields))
     if (canWriteToCloud) {
       const dbCustomFields = customFields.map(c => ({
         id: c.id,
@@ -814,11 +737,10 @@ export default function CrmPortal() {
       }));
       writer.current?.save('custom_fields', dbCustomFields)
     }
-  }, [customFields, activeWorkspaceId, locations, isHydrated, canWriteToCloud, isCloudActive])
+  }, [customFields, activeWorkspaceId, locations, isHydrated, canWriteToCloud])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_proposals', JSON.stringify(proposals))
     if (canWriteToCloud) {
       const byId = new Map(leads.map(lead => [lead.id, lead]))
       const dbProposals = proposals.map(p => ({
@@ -845,54 +767,41 @@ export default function CrmPortal() {
       }));
       writer.current?.save('proposals', dbProposals)
     }
-  }, [proposals, activeWorkspaceId, leads, locations, isHydrated, canWriteToCloud, isCloudActive])
+  }, [proposals, activeWorkspaceId, leads, locations, isHydrated, canWriteToCloud])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_tasks', JSON.stringify(tasks))
     void saveRows('tasks', tasks);
-  }, [tasks, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
+  }, [tasks, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_occupancy_briefs', JSON.stringify(occupancyBriefs))
     void saveRows('occupancy_briefs', occupancyBriefs);
-  }, [occupancyBriefs, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
+  }, [occupancyBriefs, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_prospect_signals', JSON.stringify(prospectSignals))
     void saveRows('prospect_signals', prospectSignals);
-  }, [prospectSignals, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
+  }, [prospectSignals, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_occupancy_recs', JSON.stringify(occupancyRecommendations))
     void saveRows('occupancy_recommendations', occupancyRecommendations);
-  }, [occupancyRecommendations, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
+  }, [occupancyRecommendations, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_integration_conns', JSON.stringify(integrationConnections))
     void saveRows('integration_connections', integrationConnections);
-  }, [integrationConnections, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
+  }, [integrationConnections, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_integration_sync_logs', JSON.stringify(integrationSyncLogs))
     void saveRows('integration_sync_logs', integrationSyncLogs);
-  }, [integrationSyncLogs, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
+  }, [integrationSyncLogs, activeWorkspaceId, isHydrated, saveRows])
 
   // Consolidated White-Labeled Branding settings cloud persistence
   useEffect(() => {
     if (!isHydrated) return;
-    if (!isCloudActive) workspaceStorage.setItem('crm_brand_name', brandName)
-    if (!isCloudActive) workspaceStorage.setItem('crm_brand_logo', brandLogo)
-    if (!isCloudActive) workspaceStorage.setItem('crm_brand_color', brandColor)
-    if (!isCloudActive) workspaceStorage.setItem('crm_google_review_link', googleReviewLink)
-    if (!isCloudActive) workspaceStorage.setItem('crm_review_requests', JSON.stringify(reviewRequests))
-    if (!isCloudActive) workspaceStorage.setItem('crm_google_reviews', JSON.stringify(googleReviews))
-    if (!isCloudActive) workspaceStorage.setItem('crm_zapier_webhook_url', zapierWebhookUrl)
 
     if (canWriteToCloud) {
       writer.current?.save('branding_settings', [{
@@ -907,7 +816,7 @@ export default function CrmPortal() {
         zapierWebhookUrl
       }])
     }
-  }, [brandName, brandLogo, brandColor, googleReviewLink, reviewRequests, googleReviews, zapierWebhookUrl, activeWorkspaceId, isHydrated, canWriteToCloud, isCloudActive])
+  }, [brandName, brandLogo, brandColor, googleReviewLink, reviewRequests, googleReviews, zapierWebhookUrl, activeWorkspaceId, isHydrated, canWriteToCloud])
 
 
   // Current active location
@@ -974,7 +883,10 @@ export default function CrmPortal() {
         ? Array.from(new Set([...prev, widgetId]))
         : prev.filter(id => id !== widgetId)
 
-      workspaceStorage.setItem('crm_dashboard_widgets', JSON.stringify(next))
+      if (!isSandbox) {
+        try { localStorage.setItem('crm_dashboard_widgets', JSON.stringify(next)) }
+        catch { /* Preferences are optional. */ }
+      }
       return next
     })
   }
@@ -1083,8 +995,7 @@ export default function CrmPortal() {
       setInventory(prev => [...mappedNewInventory, ...prev])
     }
 
-    // Save completeness state to localStorage
-    workspaceStorage.setItem('sellspace_onboarding_complete', 'true')
+    // A persisted brand or location completes setup on subsequent visits.
     setIsOnboardingComplete(true)
     setOnboardingStep(null)
 
@@ -1387,21 +1298,9 @@ export default function CrmPortal() {
           {window.location.pathname.startsWith('/demo') && <Walkthrough navigate={tab => {
             setSelectedLeadId(null); setIsNavOpen(false); setActiveTab(tab)
           }} />}
-          <span>Demo workspace. Sample data only. {window.location.pathname.startsWith('/demo') ? 'Refresh to reset.' : 'Changes stay in this browser.'}</span>
-          <button
-            type="button"
-            onClick={() => {
-              if (window.location.pathname.startsWith('/demo')) {
-                window.location.assign(supabase ? '/app' : sourceRepositoryUrl)
-                return
-              }
-              setIsDemoPresentationMode(false);
-              workspaceStorage.setItem('sellspace_demo_mode', 'false');
-              showToast('Exiting demo mode and loading your workspace.', 'info');
-              window.location.reload();
-            }}
-          >
-            {window.location.pathname.startsWith('/demo') ? (supabase ? 'Open workspace' : 'Get the source code') : 'Exit sample mode'}
+          <span>Demo workspace. Sample data only. Refresh to reset.</span>
+          <button type="button" onClick={() => window.location.assign(supabase ? '/app' : sourceRepositoryUrl)}>
+            {supabase ? 'Open workspace' : 'Get the source code'}
           </button>
         </div>
       )}
@@ -1997,7 +1896,6 @@ export default function CrmPortal() {
               onClick={() => {
                 setIsOnboardingComplete(true)
                 setOnboardingStep(null)
-                workspaceStorage.setItem('sellspace_onboarding_complete', 'true')
               }}
             >
               Skip for now
