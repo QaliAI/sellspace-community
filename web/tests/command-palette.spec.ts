@@ -15,7 +15,7 @@ test('keyboard command palette and shortcuts navigate cleanly across real CRM se
     window.localStorage.setItem('sellspace_onboarding_complete', 'true')
   })
   await page.reload()
-  await expect(page.getByRole('heading', { name: /CRM/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'SellSpace Minneapolis Northeast', exact: true })).toBeVisible()
 
   // Open Command Palette via Ctrl+K
   await page.keyboard.press('Control+k')

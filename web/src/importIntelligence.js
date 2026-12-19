@@ -347,55 +347,55 @@ export function generateImportIntelligence(headers = [], rows = []) {
 
   if (possibleDuplicateEmails > 0) {
     recommendations.push({
-      title: "Clean duplicate-looking contacts before final import",
+      title: "Duplicate email addresses in the file",
       priority: "high",
-      reason: `There are ${possibleDuplicateEmails} duplicate email address entries in the file.`,
-      suggestedNextStep: "Enable CRM Smart-Merge to deduplicate entries automatically during the final staged import."
+      reason: `${possibleDuplicateEmails} row(s) share an email address with another row.`,
+      suggestedNextStep: "Rows with the same email become one lead. If they are different people, fix the file first."
     });
   }
 
   if (!locationHeader) {
     recommendations.push({
-      title: "Add location interest before importing",
+      title: "No location column",
       priority: "medium",
-      reason: "No location or building identifier was found in the columns.",
-      suggestedNextStep: "Assign these leads to 'Coco Coworking Central' or map a specific location column before importing."
+      reason: "Nothing in the file says which location each lead is for.",
+      suggestedNextStep: "Leads go to the location selected at the top left. If the file covers several locations, import each one separately."
     });
   }
 
   if (productClassification.privateOffice > 0) {
     recommendations.push({
-      title: "Prioritize private office leads for follow-up",
+      title: "Private office leads",
       priority: "high",
-      reason: `Detected ${productClassification.privateOffice} private office leads representing premium revenue opportunity.`,
-      suggestedNextStep: "Route these leads directly to the primary site manager to schedule physical tours immediately."
+      reason: `${productClassification.privateOffice} lead(s) are interested in a private office, usually your highest-value deals.`,
+      suggestedNextStep: "Follow up on these first and offer a tour."
     });
   }
 
   if (missingEmail > 0 && emailHeader) {
     recommendations.push({
-      title: "Review records with missing email addresses",
+      title: "Rows with no email address",
       priority: "high",
-      reason: `Found ${missingEmail} contact(s) missing emails, which will block normal login/invitations.`,
-      suggestedNextStep: "Inspect these records to check if they have names and phone numbers to contact manually."
+      reason: `${missingEmail} row(s) have no email address.`,
+      suggestedNextStep: "They still import. Check they have a phone number so someone can follow up."
     });
   }
 
   if (productClassification.unknown > 0) {
     recommendations.push({
-      title: "Review records with unknown product interest",
+      title: "Plan interest not recognised",
       priority: "medium",
-      reason: `There are ${productClassification.unknown} records that did not map to Private Office, Coworking, or Virtual Office.`,
-      suggestedNextStep: "Check custom plan columns in the column mapping step to manually assign standard products."
+      reason: `${productClassification.unknown} row(s) name a plan that is not a private office, desk, virtual office, meeting room or event.`,
+      suggestedNextStep: "Check the plan column in the mapping step, or set the plan on those leads after importing."
     });
   }
 
   if (recommendations.length < 3) {
     recommendations.push({
-      title: "Verify owner assignment before using this as a live CRM",
+      title: "Check who owns each lead",
       priority: "low",
-      reason: "Ensures that imported leads are properly allocated to active operators in your workspace.",
-      suggestedNextStep: "Verify that owner name fields map correctly to active workspace operators."
+      reason: "Leads without an owner are easy to lose track of.",
+      suggestedNextStep: "Map an owner column, or assign owners after importing."
     });
   }
 

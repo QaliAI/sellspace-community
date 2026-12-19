@@ -6,7 +6,7 @@ Nothing here is a secret and nothing here is a promise to fix by a date. This fi
 
 - No live sync with OfficeRnD, Nexudus, Deskworks or Kisi. Credentials can be stored; the UI reports them as configured and unverified. CSV import is the supported path.
 - No calendar sync. Tours are recorded in SellSpace only.
-- No AI model is called anywhere. Reply drafts are templates filled from stored lead fields, and the CoPilot rules preview is local.
+- No AI model is called anywhere. Reply drafts are templates filled from stored lead fields.
 - No MCP server and no autonomous sending of email or SMS.
 - Proposals can be saved but the tier comparison view is presentation only; there is no export to PDF.
 - Locations exist and are provisioned, but switching between locations and per-location filtering are not covered by an automated test.

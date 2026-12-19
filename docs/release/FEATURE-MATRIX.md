@@ -38,8 +38,8 @@ Updated 2 December 2026. Statuses: VERIFIED (an automated test or a recorded run
 | Twilio SMS | PARTIAL | Sends one staff-typed SMS when the workspace has Twilio credentials; no message sent in testing. |
 | Stripe member deposits | PARTIAL | Checkout needs the workspace's Stripe key and the installation's `APP_URL`. The request is covered with a mock provider. |
 | Calendar | NOT BUILT | Tours are not written to any calendar; the UI says so. |
-| AI | NOT BUILT | No model provider is called. Reply drafts are templates from stored fields; the CoPilot rules preview is local. |
+| AI | NOT BUILT | No model provider is called. Reply drafts are templates filled from stored fields. |
 | Demo workspace | VERIFIED | `/demo`, synthetic data, labelled, never writes to a database (`isSandboxWorkspace` gates every write). |
 | Fresh install by a new developer | VERIFIED locally (path A) | `docs/INSTALL.md` path A was run end to end on Windows with Docker. Path B (hosted Supabase) not run. |
 | Migration upgrade path | VERIFIED on real Postgres | The local suite applies the baseline and then every migration in order. Production migration approval is tracked separately. |
-| Public funding and source links | VERIFIED by build and browser | `/community` points to the public Community repository. Override the source link with `VITE_PUBLIC_REPOSITORY_URL`. A funding link or support contact appears only when configured. |
+| Source and support links | VERIFIED by build and browser | Settings links to the public repository; point it at a fork with `VITE_PUBLIC_REPOSITORY_URL`. A support contact appears only when `VITE_SUPPORT_EMAIL` is set. |

@@ -1,4 +1,4 @@
-import React, { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Component, type ErrorInfo, type ReactNode } from 'react'
 
 interface Props {
   children: ReactNode
@@ -49,7 +49,6 @@ export class ErrorBoundary extends Component<Props, State> {
             display: 'grid',
             gap: '16px'
           }}>
-            <span style={{ fontSize: '56px', display: 'block' }}>🛡️</span>
             <h2 style={{ fontSize: '22px', fontWeight: '900', color: '#ff4d4d', letterSpacing: '-0.02em', margin: 0 }}>
               CRM Safe-Mode Activated
             </h2>
@@ -89,7 +88,7 @@ export class ErrorBoundary extends Component<Props, State> {
                   boxShadow: '0 4px 12px rgba(0, 166, 81, 0.3)'
                 }}
               >
-                🔄 Refresh Session
+                Reload
               </button>
               <button
                 type="button"
@@ -108,7 +107,7 @@ export class ErrorBoundary extends Component<Props, State> {
                   fontSize: '13px'
                 }}
               >
-                🧹 Reset App Cache
+                Clear local data and reload
               </button>
             </div>
           </div>

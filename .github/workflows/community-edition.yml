@@ -50,7 +50,7 @@ jobs:
           npm run test:api
           npm run lint --prefix web
           npm run build --prefix web
-          npm run test:seo --prefix web
+          npm run test:build
           npm run validate:imports --prefix web
           npm audit --audit-level=high
           npm audit --prefix web --audit-level=high

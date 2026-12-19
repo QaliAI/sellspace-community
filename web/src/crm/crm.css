@@ -316,6 +316,14 @@
   border-bottom: 1px solid var(--c-border);
 }
 
+.crm-app .crm-header h1,
+.crm-app .crm-header .crm-eyebrow {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .crm-app .crm-header h1 {
   margin: 1px 0 0;
   font-size: 17px;
@@ -1162,11 +1170,6 @@
   text-overflow: ellipsis;
 }
 
-/* ---------- CoPilot trigger ---------- */
-.crm-app .copilot-trigger {
-  border-radius: var(--c-radius) !important;
-}
-
 /* ---------- Responsive ---------- */
 @media (max-width: 1180px) {
   .crm-kpis {
@@ -1274,6 +1277,11 @@
 
   .crm-app .crm-header h1 {
     font-size: 15px;
+  }
+
+  .crm-cmd-trigger kbd,
+  .crm-app .crm-demo-toggle {
+    display: none;
   }
 
   .crm-pulse-items {
@@ -1705,4 +1713,179 @@
   color: var(--c-text-3);
   font-variant-numeric: tabular-nums;
   margin-left: 4px;
+}
+
+/* ---------- Sign-in ---------- */
+.crm-auth {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 16px;
+  padding: 24px 16px;
+  background: var(--c-canvas);
+}
+
+.crm-auth-card {
+  width: min(380px, 100%);
+  min-height: 0;
+  overflow: visible;
+  display: grid;
+  gap: 18px;
+  padding: 28px;
+  background: var(--c-bg);
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+}
+
+.crm-auth-logo {
+  margin-bottom: 4px;
+}
+
+.crm-auth-heading h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.crm-auth-heading p {
+  margin: 0;
+  color: var(--c-text-3);
+}
+
+.crm-auth-notice {
+  padding: 10px 12px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--c-radius);
+  background: var(--c-subtle);
+  color: var(--c-text-2);
+}
+
+.crm-auth-notice.ok {
+  border-color: var(--c-accent-border);
+  background: var(--c-accent-soft);
+  color: var(--c-accent-strong);
+}
+
+.crm-auth-notice.error {
+  border-color: #fecaca;
+  background: var(--c-danger-soft);
+  color: var(--c-danger);
+}
+
+.crm-app .crm-auth-form {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  backdrop-filter: none;
+}
+
+.crm-auth-form .crm-input {
+  height: 36px;
+  font-size: 14px;
+}
+
+.crm-auth-form .button {
+  min-height: 36px;
+  margin-top: 4px;
+  font-size: 14px;
+}
+
+.crm-auth-switch {
+  padding-top: 14px;
+  border-top: 1px solid var(--c-border);
+  color: var(--c-text-3);
+  text-align: center;
+}
+
+.crm-auth-switch button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-accent);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.crm-auth-demo {
+  color: var(--c-text-3);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.crm-auth-demo:hover {
+  color: var(--c-text);
+}
+
+/* ---------- Import activity ---------- */
+.crm-import-activity {
+  max-height: 240px;
+  margin: 0;
+  padding: 6px 14px 10px;
+  overflow-y: auto;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  color: var(--c-text-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.crm-import-check {
+  display: grid;
+  gap: 12px;
+  color: var(--c-text-2);
+}
+
+.crm-import-check p {
+  margin: 0;
+}
+
+.crm-import-check dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 12px;
+  margin: 0;
+}
+
+.crm-import-check dt {
+  color: var(--c-text-3);
+}
+
+.crm-import-check dd {
+  margin: 0;
+  text-transform: none;
+}
+
+.crm-import-warnings {
+  margin: 0;
+  padding: 8px 12px 8px 28px;
+  border: 1px solid #fde68a;
+  border-radius: var(--c-radius);
+  background: var(--c-warn-soft);
+  color: var(--c-warn);
+}
+
+.crm-import-steps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.crm-import-steps li {
+  display: grid;
+  gap: 2px;
+}
+
+.crm-import-steps strong {
+  color: var(--c-text);
+  font-weight: 600;
 }

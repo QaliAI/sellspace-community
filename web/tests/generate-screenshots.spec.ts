@@ -15,7 +15,12 @@ test('generate realistic application screenshots for documentation', async ({ pa
 
   // Go to /demo which loads the clean SellSpace Community CRM demo workspace
   await page.goto('/demo')
-  await expect(page.getByRole('heading', { name: 'SellSpace Minneapolis Northeast CRM' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'SellSpace Minneapolis Northeast', exact: true })).toBeVisible()
+  // Wait for the sidebar logo image, so it is in every screenshot.
+  await page.waitForFunction(() => {
+    const logo = document.querySelector<HTMLImageElement>('.sidebar-brand img')
+    return Boolean(logo?.complete && logo.naturalWidth > 0)
+  })
   await saveScreenshot('after-desktop-dashboard.jpg')
 
   // Leads Inbox & Lead Detail

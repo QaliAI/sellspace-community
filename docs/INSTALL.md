@@ -13,8 +13,7 @@ The first launch downloads npm packages and, for path A, Docker images. The demo
 
 | Feature | Operator supplies | Default |
 | --- | --- | --- |
-| Public site search metadata | `VITE_SITE_URL` with your public site origin | No canonical URL or indexing |
-| Frontend support contact and analytics | `VITE_SUPPORT_EMAIL` and, independently, `VITE_GA_MEASUREMENT_ID` | Off |
+| Support contact shown in Settings | `VITE_SUPPORT_EMAIL` | Off |
 | Workspace host routing | `VITE_WORKSPACE_HOST_SUFFIX` with your own domain suffix | Off |
 | Custom hostname on Vercel | Credentials for your project and its `VERCEL_DOMAIN_CNAME_TARGET` | Register DNS separately with your own provider |
 | Inquiry notifications | Your Resend key, verified sender, and recipient | Database capture only when configured |
@@ -86,7 +85,6 @@ For sign-ups outside your Supabase team's email addresses, configure SMTP on you
 npm run test:api
 npm run lint --prefix web
 npm run build --prefix web
-npm run test:seo --prefix web
 npm run validate:imports --prefix web
 npm exec --prefix web -- playwright install chromium
 npm run test:e2e --prefix web

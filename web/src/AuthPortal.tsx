@@ -1,23 +1,12 @@
 import React, { useState } from 'react'
+import BrandLogo from './brand/BrandLogo'
+import './crm/crm.css'
 import { supabase } from './supabaseClient'
 import { getPendingInvite, rememberWorkspace, resolveWorkspaceForSession } from './crm/team/teamSession'
 
 interface AuthPortalProps {
   onAuthSuccess: (session: { user: { id: string; email: string }; workspaceId: string }) => void
   brandedWorkspace?: { id: string; name: string } | null
-}
-
-function LogoWordmark() {
-  return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ color: 'var(--green, #10b981)' }}>
-        <path d="M13 2L3 14H12L11 22L21 10H12L13 2Z" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-      </svg>
-      <span style={{ fontSize: '20px', fontWeight: '950', letterSpacing: '-0.03em', color: 'var(--ink, #0f172a)' }}>
-        SellSpace<span style={{ color: 'var(--green, #10b981)' }}>.ai</span>
-      </span>
-    </div>
-  )
 }
 
 export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPortalProps) {
@@ -32,21 +21,6 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
   // instead of being walked through creating a new one.
   const [invitePending] = useState(() => Boolean(getPendingInvite()))
 
-  const handleDemoExplore = () => {
-    setLoading(true)
-    setTimeout(() => {
-      const demoSession = {
-        user: { id: 'mock-user-uuid-99999', email: 'demo@sellspace.ai' },
-        workspaceId: brandedWorkspace ? brandedWorkspace.id : 'mock-workspace-uuid-12345'
-      }
-      localStorage.setItem('sellspace_auth_session', JSON.stringify(demoSession))
-      localStorage.setItem('sellspace_onboarding_complete', 'true')
-      localStorage.setItem('sellspace_demo_mode', 'true') // Pre-seed showroom presentation telemetry
-      onAuthSuccess(demoSession)
-      setLoading(false)
-    }, 800)
-  }
-
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMessage('')
@@ -56,7 +30,7 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
       // Fail CLOSED: live auth must be configured. The only sanctioned mock
       // path is the explicit "Explore Demo Workspace" button below.
       if (!supabase) {
-        setErrorMessage('Live authentication is not configured for this environment. Use the “Explore Demo Workspace” button, or set the Supabase keys to enable real accounts.')
+        setErrorMessage('Accounts are not set up on this copy yet. Add your Supabase keys (see docs/INSTALL.md), or open the sample workspace.')
         setLoading(false)
         return
       }
@@ -64,7 +38,7 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
       if (isSignUp) {
         // --- SIGN UP & TENANT PROVISIONING ---
         if (!invitePending && !workspaceName.trim()) {
-          setErrorMessage('Please enter your brand or workspace name.')
+          setErrorMessage('Enter a name for your workspace.')
           setLoading(false)
           return
         }
@@ -87,7 +61,7 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
         if (!signupToken) {
           // Email confirmation is enabled — no session yet. Fail closed and
           // guide the user instead of pretending the workspace exists.
-          setErrorMessage('Account created. Please confirm your email, then sign in to finish setting up your workspace.')
+          setStatusMessage('Account created. Open the confirmation email we sent, then sign in here to finish setting up your workspace.')
           setIsSignUp(false)
           setLoading(false)
           return
@@ -162,250 +136,101 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
         }
       }
     } catch (err: any) {
-      console.error('Authentication Error:', err)
-      setErrorMessage(err.message || 'An unexpected error occurred during validation.')
+      setErrorMessage(err.message || 'Something went wrong. Try again.')
     } finally {
       setLoading(false)
     }
   }
 
+  const title = brandedWorkspace
+    ? `Sign in to ${brandedWorkspace.name}`
+    : isSignUp ? (invitePending ? 'Create your account' : 'Create your workspace') : 'Sign in'
+
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      background: 'var(--bg, #f6f8fb)',
-      fontFamily: 'Inter, system-ui, sans-serif',
-      padding: '24px',
-      color: 'var(--ink, #0f172a)'
-    }}>
-      <div style={{
-        background: 'var(--white, #ffffff)',
-        border: '1px solid var(--line, rgba(15, 23, 42, 0.09))',
-        borderRadius: '16px',
-        padding: '40px',
-        width: '100%',
-        maxWidth: '440px',
-        boxShadow: 'var(--shadow, 0 20px 48px rgba(15, 23, 42, 0.10))',
-        display: 'grid',
-        gap: '24px'
-      }}>
-        {/* Brand Header */}
-        <div style={{ textAlign: 'center', display: 'grid', gap: '8px', justifyItems: 'center' }}>
-          <LogoWordmark />
-          <span style={{ fontSize: '13px', color: '#64748b', fontWeight: '500' }}>
-            SellSpace AI Command Console
-          </span>
+    <div className="crm-app crm-auth">
+      <main className="crm-auth-card">
+        <BrandLogo variant="full" tone="dark" size="md" className="crm-auth-logo" />
+        <div className="crm-auth-heading">
+          <h1>{title}</h1>
+          <p>{isSignUp
+            ? 'Leads, tours and deals for your coworking space. You can invite your team once you are in.'
+            : 'The CRM for your coworking space.'}</p>
         </div>
 
-        {/* Title */}
-        <h2 style={{ fontSize: '20px', fontWeight: '900', margin: 0, letterSpacing: '-0.02em', textAlign: 'center', color: '#0f172a' }}>
-          {brandedWorkspace ? `${brandedWorkspace.name} Portal` : (isSignUp ? 'Establish Operator Account' : 'Operator Portal Sign In')}
-        </h2>
-
         {!supabase && (
-          <div style={{
-            background: 'rgba(99, 102, 241, 0.08)',
-            border: '1px solid rgba(99, 102, 241, 0.16)',
-            borderRadius: '8px',
-            padding: '12px 16px',
-            fontSize: '13px',
-            color: '#6366f1',
-            lineHeight: '1.45',
-            textAlign: 'center'
-          }}>
-            ✨ <strong>Sandbox Demo Mode Active</strong><br/>
-            Click the "Explore Demo Workspace" button below for instant console access.
+          <div className="crm-auth-notice">
+            This copy is not connected to a database yet, so accounts are off. You can still look around the sample workspace.
           </div>
         )}
 
         {invitePending && !errorMessage && (
-          <div style={{
-            background: 'rgba(16, 185, 129, 0.08)',
-            border: '1px solid rgba(16, 185, 129, 0.2)',
-            borderRadius: '8px',
-            padding: '12px 16px',
-            fontSize: '13px',
-            color: '#047857',
-            lineHeight: '1.45'
-          }}>
+          <div className="crm-auth-notice ok">
             You have a workspace invitation. Sign in, or create an account, with the email address it was sent to and you will join that workspace.
           </div>
         )}
 
         {statusMessage && !errorMessage && (
-          <div style={{
-            background: 'rgba(15, 23, 42, 0.05)',
-            border: '1px solid rgba(15, 23, 42, 0.12)',
-            borderRadius: '8px',
-            padding: '12px 16px',
-            fontSize: '13px',
-            color: '#334155',
-            lineHeight: '1.45'
-          }} role="status">
-            {statusMessage}
-          </div>
+          <div className="crm-auth-notice" role="status">{statusMessage}</div>
         )}
 
         {errorMessage && (
-          <div style={{
-            background: 'rgba(239, 68, 68, 0.08)',
-            border: '1px solid rgba(239, 68, 68, 0.2)',
-            borderRadius: '8px',
-            padding: '12px 16px',
-            fontSize: '13px',
-            color: '#ef4444',
-            lineHeight: '1.4'
-          }}>
-            ⚠️ {errorMessage}
-          </div>
+          <div className="crm-auth-notice error" role="alert">{errorMessage}</div>
         )}
 
-        {/* Form elements */}
-        <form onSubmit={handleAuthSubmit} style={{ display: 'grid', gap: '16px', background: 'transparent', border: 'none', padding: 0, backdropFilter: 'none', boxShadow: 'none' }}>
+        <form className="crm-auth-form" onSubmit={handleAuthSubmit}>
           {isSignUp && !invitePending && (
-            <div style={{ display: 'grid', gap: '6px' }}>
-              <label style={{ fontSize: '12px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b' }}>
-                Coworking Brand Name
-              </label>
+            <label className="crm-field">
+              Workspace name
               <input
+                className="crm-input"
                 type="text"
                 required
-                placeholder="e.g. Austin Innovation Hub"
+                autoComplete="organization"
+                placeholder="e.g. Northside Coworking"
                 value={workspaceName}
                 onChange={e => setWorkspaceName(e.target.value)}
-                style={{
-                  background: '#ffffff',
-                  border: '1.5px solid rgba(15, 23, 42, 0.12)',
-                  borderRadius: '8px',
-                  padding: '12px 16px',
-                  fontSize: '14px',
-                  color: '#0f172a',
-                  outline: 'none',
-                  transition: 'border 200ms ease'
-                }}
               />
-            </div>
-          )}
-
-          <div style={{ display: 'grid', gap: '6px' }}>
-            <label style={{ fontSize: '12px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b' }}>
-              Work Email Address
             </label>
+          )}
+          <label className="crm-field">
+            Work email
             <input
+              className="crm-input"
               type="email"
               required
-              placeholder="operator@brand.com"
+              autoComplete="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
-              style={{
-                background: '#ffffff',
-                border: '1.5px solid rgba(15, 23, 42, 0.12)',
-                borderRadius: '8px',
-                padding: '12px 16px',
-                fontSize: '14px',
-                color: '#0f172a',
-                outline: 'none',
-                transition: 'border 200ms ease'
-              }}
             />
-          </div>
-
-          <div style={{ display: 'grid', gap: '6px' }}>
-            <label style={{ fontSize: '12px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b' }}>
-              Password
-            </label>
+          </label>
+          <label className="crm-field">
+            Password
             <input
+              className="crm-input"
               type="password"
               required
-              placeholder="••••••••"
+              autoComplete={isSignUp ? 'new-password' : 'current-password'}
               value={password}
               onChange={e => setPassword(e.target.value)}
-              style={{
-                background: '#ffffff',
-                border: '1.5px solid rgba(15, 23, 42, 0.12)',
-                borderRadius: '8px',
-                padding: '12px 16px',
-                fontSize: '14px',
-                color: '#0f172a',
-                outline: 'none',
-                transition: 'border 200ms ease'
-              }}
             />
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              background: '#10b981',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '8px',
-              padding: '14px',
-              fontWeight: '950',
-              fontSize: '14px',
-              cursor: 'pointer',
-              boxShadow: '0 4px 14px rgba(16, 185, 129, 0.2)',
-              transition: 'transform 200ms ease, filter 200ms ease',
-              marginTop: '8px'
-            }}
-          >
-            {loading ? '🔄 Verifying Credentials...' : isSignUp ? '🚀 Create Active Workspace' : '🔑 Sign In to Console'}
+          </label>
+          <button className="button primary" type="submit" disabled={loading}>
+            {loading
+              ? (isSignUp ? 'Creating your account…' : 'Signing in…')
+              : (isSignUp ? (invitePending ? 'Create account' : 'Create workspace') : 'Sign in')}
           </button>
-
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleDemoExplore}
-            style={{
-              background: '#f8fafc',
-              border: '1.5px solid rgba(15, 23, 42, 0.12)',
-              color: '#0f172a',
-              borderRadius: '8px',
-              padding: '12px',
-              fontWeight: '900',
-              fontSize: '13.5px',
-              cursor: 'pointer',
-              transition: 'all 200ms ease',
-              marginTop: '4px'
-            }}
-            onMouseOver={(e) => {
-              e.currentTarget.style.background = '#e2e8f0';
-            }}
-            onMouseOut={(e) => {
-              e.currentTarget.style.background = '#f8fafc';
-            }}
-          >
-            🔮 Explore Demo Workspace (Instant Access)
-          </button>
+          {!supabase && <a className="button" href="/demo">Open the sample workspace</a>}
         </form>
 
-        <div style={{ textAlign: 'center', fontSize: '13px', color: '#64748b', borderTop: '1px solid rgba(15, 23, 42, 0.09)', paddingTop: '20px' }}>
+        <div className="crm-auth-switch">
           {isSignUp ? (
-            <span>
-              Already managing a workspace?{' '}
-              <button
-                onClick={() => setIsSignUp(false)}
-                style={{ background: 'none', border: 'none', color: 'var(--green-dark, #059669)', fontWeight: '800', cursor: 'pointer', padding: 0 }}
-              >
-                Sign In
-              </button>
-            </span>
+            <>Already have an account? <button type="button" onClick={() => setIsSignUp(false)}>Sign in instead</button></>
           ) : (
-            <span>
-              New coworking operator?{' '}
-              <button
-                onClick={() => setIsSignUp(true)}
-                style={{ background: 'none', border: 'none', color: 'var(--green-dark, #059669)', fontWeight: '800', cursor: 'pointer', padding: 0 }}
-              >
-                Sign Up & Provision
-              </button>
-            </span>
+            <>New here? <button type="button" onClick={() => setIsSignUp(true)}>{invitePending ? 'Create an account' : 'Create a workspace'}</button></>
           )}
         </div>
-      </div>
+      </main>
+      {supabase && <a className="crm-auth-demo" href="/demo">Open the sample workspace</a>}
     </div>
   )
 }

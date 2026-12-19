@@ -38,10 +38,7 @@ export function ImportWizard({
   const notify = (message: string, tone: 'info' | 'ok' | 'warn' | 'danger' = 'info') => {
     if (onNotify) onNotify(message, tone)
   }
-  const [migrationLogs, setMigrationLogs] = useState<string[]>([
-    `[${new Date().toLocaleTimeString()}] CSV importer ready.`,
-    `[${new Date().toLocaleTimeString()}] Upload a CSV, TSV, or JSON export to detect headers and map fields.`
-  ])
+  const [migrationLogs, setMigrationLogs] = useState<string[]>([])
   const [migrationBackups, setMigrationBackups] = useState<Array<{ id: string; timestamp: string; leads: Lead[]; tours: Tour[]; inventory: InventoryUnit[]; batchId?: string }>>([])
   const [migrationSourcePlatform, setMigrationSourcePlatform] = useState<string>('HubSpot')
   const [migrationColumnsMapped, setMigrationColumnsMapped] = useState<Record<string, string>>({
@@ -54,7 +51,6 @@ export function ImportWizard({
   })
   const [migrationFileName, setMigrationFileName] = useState<string>('')
   const [migrationRawData, setMigrationRawData] = useState<any[]>([])
-  const [isMigrationProcessing, setIsMigrationProcessing] = useState<boolean>(false)
   const [migrationImport, setMigrationImport] = useState<ImportResult | null>(null)
   const migrationFileInputRef = useRef<HTMLInputElement | null>(null)
   const [activeWizardTab, setActiveWizardTab] = useState<'intelligence' | 'mapping' | 'preview' | 'final'>('intelligence')
@@ -116,7 +112,7 @@ export function ImportWizard({
             `[${t}] Auto-mapped: ${Object.entries(result.headerToField).map(([h, f]) => `"${h}"→${f}`).join(', ') || 'none'}.`,
             ...(result.firstNameHeader || result.lastNameHeader ? [`[${t}] Composed full name from split first/last name columns.`] : []),
             ...(result.unmappedHeaders.length ? [`[${t}] Unmapped columns (ignored): ${result.unmappedHeaders.join(', ')}.`] : []),
-            ...(result.missingImportant.length ? [`[${t}] ⚠️ Could not auto-map: ${result.missingImportant.join(', ')}. Adjust the mapping below before importing.`] : []),
+            ...(result.missingImportant.length ? [`[${t}] Could not match: ${result.missingImportant.join(', ')}. Adjust the mapping below before importing.`] : []),
             `[${t}] ${result.valid} valid, ${result.invalid} need attention, ${result.duplicates} duplicate(s) detected.`,
           ])
 
@@ -124,8 +120,8 @@ export function ImportWizard({
           console.error('Secure spreadsheet upload failed:', err)
           setMigrationLogs(prev => [
             ...prev,
-            `[${t}] ❌ Secure server upload failed: ${err.message}`,
-            `[${t}] ⚠️ Falling back to sandbox memory context for security review.`
+            `[${t}] Server upload failed: ${err.message}`,
+            `[${t}] Continuing with the preview in this browser only.`
           ])
         }
       } else {
@@ -136,7 +132,7 @@ export function ImportWizard({
           `[${t}] Auto-mapped: ${Object.entries(result.headerToField).map(([h, f]) => `"${h}"→${f}`).join(', ') || 'none'}.`,
           ...(result.firstNameHeader || result.lastNameHeader ? [`[${t}] Composed full name from split first/last name columns.`] : []),
           ...(result.unmappedHeaders.length ? [`[${t}] Unmapped columns (ignored): ${result.unmappedHeaders.join(', ')}.`] : []),
-          ...(result.missingImportant.length ? [`[${t}] ⚠️ Could not auto-map: ${result.missingImportant.join(', ')}. Adjust the mapping below before importing.`] : []),
+          ...(result.missingImportant.length ? [`[${t}] Could not match: ${result.missingImportant.join(', ')}. Adjust the mapping below before importing.`] : []),
           `[${t}] ${result.valid} valid, ${result.invalid} need attention, ${result.duplicates} duplicate(s) detected.`,
         ])
       }
@@ -228,7 +224,7 @@ export function ImportWizard({
       setMigrationStagedPreview(stagedPreviewData)
       setMigrationLogs(prev => [
         ...prev,
-        `[${new Date().toLocaleTimeString()}] Staged import preview generated successfully.`,
+        `[${new Date().toLocaleTimeString()}] Preview ready.`,
         `[${new Date().toLocaleTimeString()}] Summary: ${stagedPreviewData.summary.readyCount} ready, ${stagedPreviewData.summary.needsReviewCount} review, ${stagedPreviewData.summary.skipCount} skip.`
       ])
       setActiveWizardTab('preview')
@@ -258,7 +254,7 @@ export function ImportWizard({
 
     const objectType = importIntelligence?.objectType || 'Contacts'
     const isSandbox = isSandboxWorkspace(activeWorkspaceId, isDemoPresentationMode)
-    const importLocationId = locationId || (isSandbox ? 'loc-coco-central' : '')
+    const importLocationId = locationId || (isSandbox ? 'loc-sellspace-ne' : '')
 
     if (!isSandbox && !importLocationId) {
       const message = 'Select or add a location before importing into this workspace.'
@@ -336,8 +332,8 @@ export function ImportWizard({
       setMigrationIngestSummary(resultSummary)
       setMigrationLogs(prev => [
         ...prev,
-        `[${new Date().toLocaleTimeString()}] CRM Ingest completed successfully.`,
-        `[${new Date().toLocaleTimeString()}] Ingest outcome: ${resultSummary?.insertedCount} inserted, ${resultSummary?.mergedCount} merged.`
+        `[${new Date().toLocaleTimeString()}] Import finished.`,
+        `[${new Date().toLocaleTimeString()}] ${resultSummary?.insertedCount} added, ${resultSummary?.mergedCount} merged into existing records.`
       ])
       setActiveWizardTab('final')
     } catch (err: any) {
@@ -507,8 +503,8 @@ export function ImportWizard({
                   setMigrationLogs(prev => [
                     ...prev,
                     `[${new Date().toLocaleTimeString()}] Loaded sample file sample_coworking_leads.csv.`,
-                    `[${new Date().toLocaleTimeString()}] Format Detected: ${result.platform}`,
-                    `[${new Date().toLocaleTimeString()}] Mapped columns successfully.`
+                    `[${new Date().toLocaleTimeString()}] Detected format: ${result.platform}.`,
+                    `[${new Date().toLocaleTimeString()}] Columns mapped.`
                   ])
                 }}
               >
@@ -561,7 +557,7 @@ export function ImportWizard({
               <div style={{ display: 'grid', gap: '16px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--green-soft)', padding: '12px 16px', borderRadius: '10px', border: '1px solid rgba(0,166,81,0.2)' }}>
                   <div>
-                    <strong style={{ fontSize: '13px', color: 'var(--green-dark)' }}>📁 File Loaded: {migrationFileName}</strong>
+                    <strong style={{ fontSize: '13px', color: 'var(--green-dark)' }}>File: {migrationFileName}</strong>
                     <span style={{ display: 'block', fontSize: '11px', color: 'var(--muted)' }}>Format Detected: <strong>{migrationSourcePlatform}</strong></span>
                   </div>
                   <button
@@ -571,7 +567,7 @@ export function ImportWizard({
                       setMigrationRawData([])
                       setMigrationImport(null)
                       setMigrationStagedPreview(null)
-                      setMigrationLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Reset ingest stream.`])
+                      setMigrationLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Upload cleared.`])
                     }}
                     style={{ border: 'none', background: 'transparent', color: '#ff4d4d', fontSize: '12px', fontWeight: '800', cursor: 'pointer' }}
                   >
@@ -603,7 +599,7 @@ export function ImportWizard({
                     </div>
 
                     <div style={{ padding: '12px', background: 'rgba(53, 213, 182, 0.04)', border: '1px solid rgba(53, 213, 182, 0.15)', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <strong style={{ fontSize: '13px', color: 'var(--green-dark)' }}>📋 Key Findings &amp; Scope</strong>
+                      <strong style={{ fontSize: '13px', color: 'var(--green-dark)' }}>What we found</strong>
                       <ul style={{ margin: '4px 0 0', paddingLeft: '16px', fontSize: '12px', color: 'var(--charcoal)', lineHeight: '1.5' }}>
                         {importIntelligence.reasons.map((r, idx) => <li key={idx}>{r}</li>)}
                       </ul>
@@ -628,7 +624,7 @@ export function ImportWizard({
             {activeWizardTab === 'mapping' && (
               <div style={{ display: 'grid', gap: '16px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '900', color: 'var(--charcoal)' }}>Align Spreadsheet Columns to CRM Fields</h3>
+                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '900', color: 'var(--charcoal)' }}>Match your columns to SellSpace fields</h3>
                   <button
                     type="button"
                     onClick={() => {
@@ -637,11 +633,11 @@ export function ImportWizard({
                         newStatuses[key] = 'approved'
                       })
                       setMigrationMappingStatuses(newStatuses)
-                      setMigrationLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Bulk approved all suggested mappings.`])
+                      setMigrationLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] Accepted all suggested column mappings.`])
                     }}
                     style={{ padding: '6px 12px', fontSize: '11.5px', fontWeight: '800', color: 'var(--green-dark)', background: 'var(--green-soft)', border: '1px solid rgba(0,166,81,0.2)', borderRadius: '16px', cursor: 'pointer' }}
                   >
-                    ✓ Approve Recommended Mappings
+                    Accept suggested mappings
                   </button>
                 </div>
 
@@ -653,13 +649,10 @@ export function ImportWizard({
                   const bg = isReady ? 'var(--green-soft)' : isReview ? 'rgba(230,126,34,0.08)' : 'rgba(239,68,68,0.08)'
                   const border = isReady ? '1px solid rgba(0,166,81,0.2)' : isReview ? '1px solid rgba(230,126,34,0.25)' : '1px solid rgba(239,68,68,0.25)'
                   const color = isReady ? 'var(--green-dark)' : isReview ? '#c2410c' : '#b91c1c'
-                  const icon = isReady ? '✅' : isReview ? '⚠️' : '❌'
-                  
                   return (
                     <div style={{ background: bg, border, padding: '12px 14px', borderRadius: '10px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color, fontWeight: '800', fontSize: '13px' }}>
-                        <span>{icon}</span>
-                        <span>Mapping Readiness: {status}</span>
+                        <span>{status}</span>
                       </div>
                       {warnings.map((w, idx) => (
                         <span key={idx} style={{ fontSize: '11.5px', color: 'var(--muted)', display: 'block' }}>• {w}</span>
@@ -673,7 +666,7 @@ export function ImportWizard({
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
                     <thead>
                       <tr style={{ background: '#fafafa', borderBottom: '1px solid var(--line)', fontWeight: '800', color: 'var(--muted)' }}>
-                        <th style={{ padding: '10px 12px' }}>Spreadsheet Header</th>
+                        <th style={{ padding: '10px 12px' }}>Column in your file</th>
                         <th style={{ padding: '10px 12px' }}>Mapped CRM Field</th>
                         <th style={{ padding: '10px 12px' }}>Confidence</th>
                         <th style={{ padding: '10px 12px', textAlign: 'right' }}>Actions</th>
@@ -804,7 +797,7 @@ export function ImportWizard({
                       boxShadow: '0 4px 12px rgba(0, 166, 81, 0.15)'
                     }}
                   >
-                    {isGeneratingStagedPreview ? '🔄 Reconciling Preview...' : '🔍 Generate Staged Import Preview →'}
+                    {isGeneratingStagedPreview ? 'Building preview…' : 'Preview import'}
                   </button>
                 </div>
               </div>
@@ -1010,218 +1003,107 @@ export function ImportWizard({
       {/* Right side: Monospace Logs & Rollback snapshots */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         
-        {/* Import Intelligence Preview */}
-        {importIntelligence && (
-          <div className="glass-card" style={{ padding: '24px', background: '#fff', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--line)', paddingBottom: '10px' }}>
-              <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '950', color: 'var(--charcoal)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span>📊</span> Import Intelligence Preview
-              </h3>
-              <span style={{ fontSize: '10px', background: 'var(--green-soft)', color: 'var(--green-dark)', padding: '2px 8px', borderRadius: '12px', fontWeight: '800', textTransform: 'uppercase' }}>
-                Active Preview
-              </span>
-            </div>
+        {importIntelligence && (() => {
+          const fieldLabel = (field: string) => ({ statusOrStage: 'status', dateOrActivity: 'date', productOrPlan: 'plan' } as Record<string, string>)[field] ?? field
+          const fields = Object.entries(importIntelligence.keyFields)
+          const found = fields.filter(([, ok]) => ok).map(([field]) => fieldLabel(field))
+          const missing = fields.filter(([, ok]) => !ok).map(([field]) => fieldLabel(field))
+          const plans = importIntelligence.productClassification
+          const planCounts = ([
+            ['private office', plans.privateOffice],
+            ['coworking', plans.coworkingMembership],
+            ['virtual office', plans.virtualOffice],
+            ['meeting room', plans.meetingRoom],
+            ['event', plans.eventSpace],
+            ['team suite', plans.teamSuite],
+          ] as Array<[string, number]>).filter(([, count]) => count > 0)
+          const knownSource = importIntelligence.sourceSystem !== 'Unknown'
+          return (
+            <section className="crm-panel" aria-label="Before you import">
+              <div className="crm-panel-head">
+                <h3>Before you import</h3>
+                <span className="crm-panel-meta">Checked in your browser</span>
+              </div>
+              <div className="crm-panel-body crm-import-check">
+                {knownSource && <p>This looks like a {importIntelligence.sourceSystem} export of {importIntelligence.objectType.toLowerCase()}.</p>}
+                <dl>
+                  <dt>Columns found</dt>
+                  <dd>{found.length ? found.join(', ') : 'None of the usual CRM columns'}</dd>
+                  {missing.length > 0 && (<><dt>Not in the file</dt><dd>{missing.join(', ')}</dd></>)}
+                  {planCounts.length > 0 && (<><dt>Plan interest</dt><dd>{planCounts.map(([label, count]) => `${count} ${label}`).join(', ')}{plans.unknown > 0 ? `, ${plans.unknown} not recognised` : ''}</dd></>)}
+                </dl>
+                {importIntelligence.hygiene.warnings && importIntelligence.hygiene.warnings.length > 0 && (
+                  <ul className="crm-import-warnings">
+                    {importIntelligence.hygiene.warnings.map((warning, idx) => <li key={idx}>{warning}</li>)}
+                  </ul>
+                )}
+                {importIntelligence.recommendations.length > 0 && (
+                  <ol className="crm-import-steps">
+                    {importIntelligence.recommendations.map((rec, idx) => (
+                      <li key={idx}>
+                        <strong>{rec.title}</strong>
+                        <span>{rec.reason} {rec.suggestedNextStep}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </section>
+          )
+        })()}
 
-            {/* 1. Source & Object Detection */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', background: '#fafafa', padding: '12px', borderRadius: '8px', border: '1px solid var(--line)' }}>
-              <div>
-                <span style={{ display: 'block', fontSize: '10px', color: 'var(--muted)', fontWeight: '700', textTransform: 'uppercase' }}>Source System</span>
-                <strong style={{ fontSize: '13.5px', color: 'var(--charcoal)' }}>{importIntelligence.sourceSystem}</strong>
-                <span style={{ display: 'block', fontSize: '11px', color: 'var(--muted)' }}>
-                  Confidence: {(importIntelligence.confidence * 100).toFixed(0)}%
-                </span>
-              </div>
-              <div>
-                <span style={{ display: 'block', fontSize: '10px', color: 'var(--muted)', fontWeight: '700', textTransform: 'uppercase' }}>Object Category</span>
-                <strong style={{ fontSize: '13.5px', color: 'var(--charcoal)' }}>{importIntelligence.objectType}</strong>
-              </div>
-            </div>
-
-            {/* Reasons list */}
-            {importIntelligence.reasons && importIntelligence.reasons.length > 0 && (
-              <div style={{ fontSize: '11px', color: 'var(--muted)', lineHeight: '1.4' }}>
-                <span style={{ fontWeight: '700' }}>Detection Clues:</span>
-                <ul style={{ margin: '4px 0 0', paddingLeft: '16px' }}>
-                  {importIntelligence.reasons.map((r, idx) => (
-                    <li key={idx}>{r}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* 2. Key Field Coverage */}
-            <div>
-              <span style={{ display: 'block', fontSize: '10.5px', color: 'var(--muted)', fontWeight: '800', textTransform: 'uppercase', marginBottom: '8px' }}>
-                🔑 Key CRM Fields Map
-              </span>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                {Object.entries(importIntelligence.keyFields).map(([field, found]) => (
-                  <div key={field} style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11.5px' }}>
-                    <span>{found ? '✅' : '❌'}</span>
-                    <span style={{ color: found ? 'var(--charcoal)' : 'var(--muted)', textTransform: 'capitalize' }}>
-                      {field.replace('OrStage', ' Status').replace('OrActivity', ' Date').replace('OrPlan', ' Plan')}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* 3. Coworking Product Estimates */}
-            <div>
-              <span style={{ display: 'block', fontSize: '10.5px', color: 'var(--muted)', fontWeight: '800', textTransform: 'uppercase', marginBottom: '8px' }}>
-                🏢 Coworking Product Classifications
-              </span>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', background: 'rgba(16, 185, 129, 0.05)', borderRadius: '6px', fontSize: '12px' }}>
-                  <span style={{ color: 'var(--charcoal)' }}>Private Office</span>
-                  <strong style={{ color: 'var(--green-dark)' }}>{importIntelligence.productClassification.privateOffice}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', background: 'rgba(245, 158, 11, 0.05)', borderRadius: '6px', fontSize: '12px' }}>
-                  <span style={{ color: 'var(--charcoal)' }}>Coworking Flex</span>
-                  <strong style={{ color: '#d97706' }}>{importIntelligence.productClassification.coworkingMembership}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', background: 'rgba(59, 130, 246, 0.05)', borderRadius: '6px', fontSize: '12px' }}>
-                  <span style={{ color: 'var(--charcoal)' }}>Virtual Office</span>
-                  <strong style={{ color: '#2563eb' }}>{importIntelligence.productClassification.virtualOffice}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', background: 'rgba(139, 92, 246, 0.05)', borderRadius: '6px', fontSize: '12px' }}>
-                  <span style={{ color: 'var(--charcoal)' }}>Meeting Room</span>
-                  <strong style={{ color: '#7c3aed' }}>{importIntelligence.productClassification.meetingRoom}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', background: 'rgba(236, 72, 153, 0.05)', borderRadius: '6px', fontSize: '12px' }}>
-                  <span style={{ color: 'var(--charcoal)' }}>Event Space</span>
-                  <strong style={{ color: '#db2777' }}>{importIntelligence.productClassification.eventSpace}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', background: 'rgba(107, 114, 128, 0.05)', borderRadius: '6px', fontSize: '12px' }}>
-                  <span style={{ color: 'var(--charcoal)' }}>Team Suites</span>
-                  <strong style={{ color: '#4b5563' }}>{importIntelligence.productClassification.teamSuite}</strong>
-                </div>
-              </div>
-              {importIntelligence.productClassification.unknown > 0 && (
-                <div style={{ marginTop: '6px', fontSize: '11px', color: '#dc2626', background: 'rgba(220, 38, 38, 0.05)', padding: '4px 8px', borderRadius: '4px', textAlign: 'center' }}>
-                  ⚠️ <strong>{importIntelligence.productClassification.unknown}</strong> plan interest(s) require review (classified as Unknown)
-                </div>
-              )}
-            </div>
-
-            {/* 4. CRM Hygiene & Warnings */}
-            {importIntelligence.hygiene.warnings && importIntelligence.hygiene.warnings.length > 0 && (
-              <div style={{ border: '1px solid rgba(220, 38, 38, 0.2)', background: 'rgba(220, 38, 38, 0.02)', borderRadius: '8px', padding: '12px' }}>
-                <span style={{ display: 'block', fontSize: '10.5px', color: '#b91c1c', fontWeight: '800', textTransform: 'uppercase', marginBottom: '6px' }}>
-                  ⚠️ Data Quality Warnings
-                </span>
-                <div style={{ display: 'grid', gap: '4px', fontSize: '11.5px', color: '#b91c1c' }}>
-                  {importIntelligence.hygiene.warnings.map((w, idx) => (
-                    <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '4px' }}>
-                      <span>•</span>
-                      <span>{w}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* 5. Onboarding Recommendations */}
-            <div>
-              <span style={{ display: 'block', fontSize: '10.5px', color: 'var(--muted)', fontWeight: '800', textTransform: 'uppercase', marginBottom: '10px' }}>
-                💡 Recommended Action Plan
-              </span>
-              <div style={{ display: 'grid', gap: '10px' }}>
-                {importIntelligence.recommendations.map((rec, idx) => {
-                  const isHigh = rec.priority === 'high'
-                  const isMed = rec.priority === 'medium'
-                  const color = isHigh ? '#b91c1c' : isMed ? '#d97706' : '#2563eb'
-                  const bg = isHigh ? 'rgba(220, 38, 38, 0.04)' : isMed ? 'rgba(245, 158, 11, 0.04)' : 'rgba(59, 130, 246, 0.04)'
-                  const border = isHigh ? 'rgba(220, 38, 38, 0.15)' : isMed ? 'rgba(245, 158, 11, 0.15)' : 'rgba(59, 130, 246, 0.15)'
-                  
-                  return (
-                    <div key={idx} style={{ padding: '10px 12px', background: bg, border: `1px solid ${border}`, borderRadius: '8px', display: 'grid', gap: '4px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <strong style={{ fontSize: '12px', color: 'var(--charcoal)' }}>{rec.title}</strong>
-                        <span style={{ fontSize: '9px', fontWeight: '800', color: color, background: '#fff', border: `1px solid ${color}`, padding: '1px 6px', borderRadius: '4px', textTransform: 'uppercase' }}>
-                          {rec.priority}
-                        </span>
-                      </div>
-                      <span style={{ fontSize: '11px', color: 'var(--muted)', lineHeight: '1.3' }}>
-                        {rec.reason}
-                      </span>
-                      <span style={{ fontSize: '11px', color: 'var(--charcoal)', fontWeight: '700', marginTop: '2px' }}>
-                        👉 {rec.suggestedNextStep}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
+        <section className="crm-panel" aria-label="Import activity">
+          <div className="crm-panel-head">
+            <h3>Import activity</h3>
+            <span className="crm-panel-meta">This session</span>
           </div>
-        )}
-
-        {/* Migration Monospace stream logs */}
-        <div className="glass-card" style={{ padding: '20px', background: 'var(--charcoal)', color: '#fff', display: 'flex', flexDirection: 'column', border: 'none' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px dashed rgba(255,255,255,0.2)', paddingBottom: '8px', marginBottom: '12px' }}>
-            <h3 style={{ margin: 0, fontSize: '14px', color: 'var(--aqua)', fontFamily: 'monospace' }}>
-              📺 Ingestion Pipeline Stream Logs
-            </h3>
-            <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.6)', fontWeight: '700' }}>
-              STREAM ACTIVE
-            </span>
-          </div>
-          <div style={{ flexGrow: 1, maxHeight: '200px', overflowY: 'auto', display: 'grid', gap: '6px', fontFamily: 'monospace', fontSize: '11.5px', lineHeight: '1.4', color: '#bff7e8' }}>
-            {migrationLogs.map((log, idx) => (
-              <div key={idx}>{log}</div>
-            ))}
-          </div>
-        </div>
-
-        {/* Rollback and database backups list */}
-        <div className="glass-card" style={{ padding: '20px', background: '#fff', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--line)', paddingBottom: '8px', marginBottom: '12px' }}>
-            <h3 style={{ margin: 0, fontSize: '14px', fontWeight: '900', color: 'var(--charcoal)' }}>
-              🛡️ Database Rollback Snapshot Backups
-            </h3>
-            <span style={{ fontSize: '10.5px', color: 'var(--muted)', fontWeight: '700' }}>
-              {migrationBackups.length} Snapshots
-            </span>
-          </div>
-
-          {migrationBackups.length === 0 ? (
-            <div style={{ flexGrow: 1, display: 'grid', placeItems: 'center', textAlign: 'center', border: '1.5px dashed var(--line)', borderRadius: '8px', padding: '16px', background: '#fafafa' }}>
-              <div>
-                <span style={{ fontSize: '24px' }}>🛡️</span>
-                <strong style={{ display: 'block', fontSize: '12px', color: 'var(--muted)', marginTop: '4px' }}>No backups captured yet</strong>
-                <span style={{ fontSize: '10.5px', color: 'var(--muted)' }}>Snapshots are generated automatically when a migration is executed.</span>
-              </div>
-            </div>
+          {migrationLogs.length === 0 ? (
+            <div className="crm-empty">Nothing imported yet. Steps you take here are listed as you go.</div>
           ) : (
-            <div style={{ flexGrow: 1, maxHeight: '200px', overflowY: 'auto', display: 'grid', gap: '8px' }}>
+            <ol className="crm-import-activity">
+              {[...migrationLogs].reverse().map((log, idx) => (
+                <li key={migrationLogs.length - idx}>{log}</li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <section className="crm-panel" aria-label="Undo an import">
+          <div className="crm-panel-head">
+            <h3>Undo an import</h3>
+            <span className="crm-panel-meta">{migrationBackups.length} {migrationBackups.length === 1 ? 'import' : 'imports'}</span>
+          </div>
+          {migrationBackups.length === 0 ? (
+            <div className="crm-empty">Each import you run is listed here, so you can put your records back the way they were.</div>
+          ) : (
+            <div className="crm-panel-body" style={{ maxHeight: '240px', overflowY: 'auto', display: 'grid', gap: '8px' }}>
               {migrationBackups.map(bk => (
-                <div 
+                <div
                   key={bk.id}
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
-                    padding: '10px 12px',
-                    border: '1px solid var(--line)',
-                    borderRadius: '8px',
-                    background: '#fafafa',
-                    fontSize: '12px'
+                    gap: '12px',
+                    padding: '8px 10px',
+                    border: '1px solid var(--c-border)',
+                    borderRadius: 'var(--c-radius)'
                   }}
                 >
                   <div>
-                    <strong style={{ color: 'var(--charcoal)', display: 'block' }}>Snapshot: {bk.timestamp}</strong>
-                    <span style={{ fontSize: '10.5px', color: 'var(--muted)' }}>Leads: {bk.leads.length} • Tours: {bk.tours.length}</span>
+                    <strong style={{ display: 'block' }}>Import at {bk.timestamp}</strong>
+                    <span style={{ fontSize: '12px', color: 'var(--c-text-3)' }}>Before it: {bk.leads.length} leads, {bk.tours.length} tours</span>
                   </div>
                   <button
                     type="button"
                     onClick={async () => {
-                      if (confirm('WARNING: This will revert your leads, tours, and inventory database lists back to this exact backup snapshot. Revert?')) {
+                      if (confirm('Undo this import? Leads, tours and spaces go back to how they were before it.')) {
                         const isSandbox = isSandboxWorkspace(activeWorkspaceId, isDemoPresentationMode)
                         if (!isSandbox) {
                           const serverRollbackTime = new Date().toLocaleTimeString()
 
                           if (!bk.batchId || bk.batchId === 'local-draft') {
-                            const message = 'Rollback blocked: this real workspace snapshot does not have a server import batch ID.'
+                            const message = 'This import cannot be undone: it has no server import record.'
                             console.warn(message)
                             setMigrationLogs(prev => [...prev, `[${serverRollbackTime}] ${message}`])
                             notify(message, 'warn')
@@ -1251,10 +1133,10 @@ export function ImportWizard({
                             await hydrateCloudData()
                             setMigrationLogs(prev => [
                               ...prev,
-                              `[${serverRollbackTime}] Server rollback confirmed for import batch ${bk.batchId}.`,
-                              `[${serverRollbackTime}] CRM data refreshed from the workspace.`
+                              `[${serverRollbackTime}] Import undone on the server.`,
+                              `[${serverRollbackTime}] Records reloaded.`
                             ])
-                            notify('Rollback complete. Workspace data refreshed.', 'ok')
+                            notify('Import undone.', 'ok')
                           } catch (err) {
                             const message = err instanceof Error ? err.message : 'Rollback request failed.'
                             console.error('Error contacting rollback API:', err)
@@ -1271,31 +1153,22 @@ export function ImportWizard({
                         const rollbackTime = new Date().toLocaleTimeString()
                         setMigrationLogs(prev => [
                           ...prev,
-                          `[${rollbackTime}] Reverting database state back to snapshot ID ${bk.id}...`,
-                          `[${rollbackTime}] Restored ${bk.leads.length} leads and ${bk.tours.length} tours. Rollback complete.`
+                          `[${rollbackTime}] Restoring the records from before that import.`,
+                          `[${rollbackTime}] Restored ${bk.leads.length} leads and ${bk.tours.length} tours.`
                         ])
                         
-                        notify('Snapshot restored successfully.', 'ok')
+                        notify('Import undone.', 'ok')
                       }
                     }}
-                    style={{
-                      padding: '4px 10px',
-                      fontSize: '11px',
-                      fontWeight: '800',
-                      background: '#effaf4',
-                      border: '1px solid var(--green)',
-                      color: 'var(--green-dark)',
-                      borderRadius: '6px',
-                      cursor: 'pointer'
-                    }}
+                    className="button small"
                   >
-                    Revert Snapshot
+                    Undo import
                   </button>
                 </div>
               ))}
             </div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   )

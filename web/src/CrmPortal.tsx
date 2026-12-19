@@ -1,17 +1,14 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { supabase } from './supabaseClient'
-import { operationsContact } from './funding'
+import { operationsContact, sourceRepositoryUrl } from './supportContact'
 import { parseTable } from './leadImport'
 
 import {
-  MOCK_WORKSPACE_ID,
-  pipelineStages
+  MOCK_WORKSPACE_ID
 } from './crm/constants'
 import {
   getApiAuthHeaders,
-  isSandboxWorkspace,
-  isValidEmail,
-  getCoworkingFitBreakdown
+  isSandboxWorkspace
 } from './crm/helpers'
 import {
   defaultLocations,
@@ -47,17 +44,9 @@ import type {
   IntegrationSyncLog
 } from './crm/types'
 
-import { renderMarkdown } from './crm/rendering'
-import { Icons } from './crm/icons'
 
 import { SidebarNav } from './crm/SidebarNav'
 import { ImportWizard } from './crm/import/ImportWizard'
-import { MetricCard } from './crm/components/MetricCard'
-import { SectionHeader } from './crm/components/SectionHeader'
-import { StatusBadge } from './crm/components/StatusBadge'
-import { EmptyState } from './crm/components/EmptyState'
-import { PanelCard } from './crm/components/PanelCard'
-import { ActionButton } from './crm/components/ActionButton'
 import { DashboardOverview } from './crm/dashboard/DashboardOverview'
 import { SettingsPanel } from './crm/components/SettingsPanel'
 import { LeadsView } from './crm/leads/LeadsView'
@@ -73,7 +62,7 @@ import { INTEGRATIONS, INTEGRATION_STATES, integrationState, stateMeta } from '.
 import { TeamView } from './crm/team/TeamView'
 import { acceptInvite, getPendingInvite, listMyWorkspaces, rememberWorkspace, signOutEverywhereLocal } from './crm/team/teamSession'
 import type { WorkspaceChoice } from './crm/team/teamSession'
-import { DEMO_TODAY, isLostLead, isOpenLead, isWonLead, leadMonthlyValue, stageProbability, todayIso } from './crm/metrics'
+import { DEMO_TODAY, isOpenLead, leadMonthlyValue, stageProbability, todayIso } from './crm/metrics'
 
 const DEFAULT_DASHBOARD_WIDGETS = [
   'command',
@@ -193,31 +182,6 @@ export default function CrmPortal() {
     reader.readAsText(file)
   }
 
-  const [showBrokerComposer, setShowBrokerComposer] = useState(false)
-  const [selectedBrokerIds, setSelectedBrokerIds] = useState<string[]>(() => defaultBrokers.map(b => b.id))
-  const [selectedSpaceIds, setSelectedSpaceIds] = useState<string[]>(() => defaultInventory.slice(0, 3).map(u => u.id))
-  const [brokerSignature, setBrokerSignature] = useState({
-    name: 'Sarah Vance',
-    title: 'Community Manager',
-    phone: '612-555-0192',
-    email: 'operator@example.test'
-  })
-  const [brokerHeadshotUrl, setBrokerHeadshotUrl] = useState<string | null>(null)
-  const [spaceImageUrls, setSpaceImageUrls] = useState<Record<string, string>>({})
-  const [isSendingFlyer, setIsSendingFlyer] = useState(false)
-  const [flyerSuccessToast, setFlyerSuccessToast] = useState<string | null>(null)
-
-  const handleSendBrokerFlyer = () => {
-    setIsSendingFlyer(true)
-    setTimeout(() => {
-      setIsSendingFlyer(false)
-      setShowBrokerComposer(false)
-      const count = selectedBrokerIds.length
-      setFlyerSuccessToast(`🚀 Outreach flyer sent successfully to ${count} brokers!`)
-      setTimeout(() => setFlyerSuccessToast(null), 4000)
-    }, 1200)
-  }
-
   const [leads, setLeads] = useState<Lead[]>(() => {
     const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
@@ -332,16 +296,11 @@ export default function CrmPortal() {
   const [brandColor, setBrandColor] = useState<'green' | 'blue' | 'indigo' | 'purple' | 'orange' | 'charcoal' | 'rose'>(() => 
     (localStorage.getItem('crm_brand_color') as 'green' | 'blue' | 'indigo' | 'purple' | 'orange' | 'charcoal' | 'rose') || 'orange'
   )
-  const [customDomain, setCustomDomain] = useState(() => localStorage.getItem('crm_custom_domain') || '')
-  const [domainStatus, setDomainStatus] = useState<string | null>(null)
-  const [domainRegisterLoading, setDomainRegisterLoading] = useState(false)
 
   // SellSpace AI Graph Ingestion state parameters
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false)
   const [commandPaletteSearch, setCommandPaletteSearch] = useState('')
   const [isShortcutHelperOpen, setIsShortcutHelperOpen] = useState(false)
-  const [visualizerActiveMemberId, setVisualizerActiveMemberId] = useState<string>('lead-1')
-  const [visualizerHoveredRoom, setVisualizerHoveredRoom] = useState<string | null>(null)
 
   // Zapier Outbound Integration state
   const [zapierWebhookUrl, setZapierWebhookUrl] = useState(() => localStorage.getItem('crm_zapier_webhook_url') || '')
@@ -387,19 +346,10 @@ export default function CrmPortal() {
       { id: 'rev-3', author: 'David K.', rating: 5, comment: 'Super simple onboarding and Kisi access keys work perfectly. Best flex office location in Austin!', date: '2026-05-20', responded: false },
     ]
   })
-
-
-  // Customizable reporting & lead form builder states
-  const [enabledWidgets, setEnabledWidgets] = useState<string[]>(() => {
-    const saved = localStorage.getItem('crm_enabled_widgets')
-    return saved ? JSON.parse(saved) : ['leads', 'tours', 'won', 'conversion']
-  })
   const [enabledDashboardWidgets, setEnabledDashboardWidgets] = useState<string[]>(() => {
     const saved = localStorage.getItem('crm_dashboard_widgets')
     return saved ? JSON.parse(saved) : DEFAULT_DASHBOARD_WIDGETS
   })
-
-  const [automationsSubTab, setAutomationsSubTab] = useState<'workflows' | 'formBuilder'>('workflows')
 
   // Selected state settings
   const [selectedLocIndex, setSelectedLocIndex] = useState(0)
@@ -408,27 +358,6 @@ export default function CrmPortal() {
     return params.get('tab') || 'home'
   })
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null)
-  const [isMoreToolsOpen, setIsMoreToolsOpen] = useState(() => {
-    const params = new URLSearchParams(window.location.search)
-    const initialTab = params.get('tab') || 'home'
-    return initialTab === 'integrations' || initialTab === 'migration'
-  })
-  const [isSpaceMenuOpen, setIsSpaceMenuOpen] = useState(() => {
-    const params = new URLSearchParams(window.location.search)
-    const initialTab = params.get('tab') || 'home'
-    return initialTab === 'inventory' || initialTab === 'relations'
-  })
-  const [isMarketingMenuOpen, setIsMarketingMenuOpen] = useState(() => {
-    const params = new URLSearchParams(window.location.search)
-    const initialTab = params.get('tab') || 'home'
-    return initialTab === 'automations' || initialTab === 'reputation'
-  })
-  const [isCoPilotMenuOpen, setIsCoPilotMenuOpen] = useState(() => {
-    const params = new URLSearchParams(window.location.search)
-    const initialTab = params.get('tab') || 'home'
-    return initialTab === 'ai'
-  })
-  const [spaceSubTab, setSpaceSubTab] = useState<'inventory' | 'occupancy' | 'pricing'>('inventory')
 
   // Onboarding completeness tracking
   const [isOnboardingComplete, setIsOnboardingComplete] = useState<boolean>(() => {
@@ -496,7 +425,6 @@ export default function CrmPortal() {
       if (!cancelled) setMyWorkspaces(list)
     })()
     return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeWorkspaceId, isSandbox])
 
   useEffect(() => {
@@ -507,61 +435,20 @@ export default function CrmPortal() {
   const [wizardLocName, setWizardLocName] = useState('')
   const [wizardMarket, setWizardMarket] = useState('')
   const [wizardAddress, setWizardAddress] = useState('')
-  const [wizardCapacity, setWizardCapacity] = useState('')
-  const [wizardPricing, setWizardPricing] = useState('')
-  const [wizardPlatform, setWizardPlatform] = useState('Satellite Deskworks')
   const [wizardBrandName, setWizardBrandName] = useState('SellSpace')
-  const [wizardBrandLogo, setWizardBrandLogo] = useState('')
-  const [wizardBrandColor, setWizardBrandColor] = useState<'green' | 'blue' | 'indigo' | 'purple' | 'orange' | 'charcoal' | 'rose'>('orange')
-  const [wizardDeskworksApiKey, setWizardDeskworksApiKey] = useState('')
-  const [wizardDeskworksHost, setWizardDeskworksHost] = useState('https://work.mydeskworks.com')
   
   // Step 1 additions
   const [wizardCompany, setWizardCompany] = useState('')
-  const [wizardWorkspaceType, setWizardWorkspaceType] = useState('Coworking')
-  const [wizardSeatsCount, setWizardSeatsCount] = useState('120')
-  const [wizardOfficesCount, setWizardOfficesCount] = useState('24')
   
-  // Step 2 additions
-  const [onboardingGoals, setOnboardingGoals] = useState<string[]>(['occupancy', 'speed-to-lead', 'tour-conversion'])
   
-  // Step 3 & 4 CRM Import additions
-  const [wizardImportSource, setWizardImportSource] = useState('HubSpot')
-  const [wizardUploadedFileName, setWizardUploadedFileName] = useState('')
-  const [wizardDetectedPlatform, setWizardDetectedPlatform] = useState('HubSpot CSV')
-  const [wizardImportMapping, setWizardImportMapping] = useState<Record<string, string>>({
-    'Company': 'company',
-    'Full Name': 'name',
-    'Email Address': 'email',
-    'Phone': 'phone',
-    'Lead Status': 'status',
-    'Space Interest': 'interest'
-  })
-  const [wizardImportData, setWizardImportData] = useState<any[]>([])
-  const [wizardDeduplicationMode, setWizardDeduplicationMode] = useState<'merge' | 'overwrite' | 'keep_both'>('merge')
-  
-  // Step 5 Connected Tools Hub
-  const [wizardConnectedTools, setWizardConnectedTools] = useState<string[]>(['google-workspace', 'slack', 'apollo'])
   
   // Step 6 Office Inventory Mapping states
   const [wizardInventoryOffices, setWizardInventoryOffices] = useState('15')
   const [wizardInventoryDesks, setWizardInventoryDesks] = useState('50')
   const [wizardInventoryMeetingRooms, setWizardInventoryMeetingRooms] = useState('4')
-  const [wizardInventoryVirtual, setWizardInventoryVirtual] = useState('100')
-  const [wizardInventoryEvents, setWizardInventoryEvents] = useState('1')
   const [wizardPriceOffices, setWizardPriceOffices] = useState('1500')
   const [wizardPriceDesks, setWizardPriceDesks] = useState('350')
   const [wizardPriceMeetingRooms, setWizardPriceMeetingRooms] = useState('45')
-
-  // Step 7 Magical AI Compiling states
-  const [isGeneratingFirstBrief, setIsGeneratingFirstBrief] = useState(false)
-  const [wizardGeneratedBrief, setWizardGeneratedBrief] = useState<string>('')
-  
-  // Onboarding standard controls
-  const [onboardingSyncing, setOnboardingSyncing] = useState(false)
-  const [onboardingSyncSuccess, setOnboardingSyncSuccess] = useState(false)
-  const [onboardingActiveCampaigns, setOnboardingActiveCampaigns] = useState<string[]>(['speed-to-lead', 'objections-rescue', 'broker-broadcast'])
-  const [onboardingRevenueGoal, setOnboardingRevenueGoal] = useState(25000)
 
 
 
@@ -574,205 +461,11 @@ export default function CrmPortal() {
   const [syncStatsResult, setSyncStatsResult] = useState<{ units: number; members: number; mrr: number } | null>(null)
 
   const [integrationsSubTab, setIntegrationsSubTab] = useState<'config' | 'health'>('config')
-
-  const [homeSubTab, setHomeSubTab] = useState<'roster' | 'carousel'>('roster')
-  const [activeCarouselSlide, setActiveCarouselSlide] = useState<number>(0)
-
-
-
-  const generateDailyBriefData = () => {
-    const activeSignals = prospectSignals.filter(s => (s.status || 'Active') === 'Active');
-    const webVisitors = activeSignals.filter(s => s.signalType === 'website visitor').length;
-    
-    // First-party signals stats
-    const csvImportsCount = activeSignals.filter(s => s.signalSource?.includes('CSV') || s.signalSource?.includes('Importer') || s.signalSource?.includes('Manual')).length;
-    const newsMatchesCount = activeSignals.filter(s => s.signalType === 'local news mention' && s.recommendedProduct === 'private office').length;
-    const needsEnrichmentCount = activeSignals.filter(s => s.enrichmentStatus === 'Pending').length;
-    const virtualOfficeSOSCount = activeSignals.filter(s => s.signalType === 'new business filing' && s.recommendedProduct === 'virtual office').length;
-
-    const vacantUnits = inventory.filter(u => u.status === 'Available');
-    const vacantMRR = vacantUnits.reduce((sum, u) => sum + u.monthlyPrice, 0);
-
-    const churnRescues = leads.filter(l => l.status === 'Churn Rescue / VO Downgrade').length;
-    const objections = tours.filter(t => t.objections && t.objections.length > 0).length;
-
-    const topProspect = [...activeSignals].sort((a, b) => b.coworkingFitScore - a.coworkingFitScore)[0];
-    const topProspectText = topProspect 
-      ? `Your highest fit prospect is ${topProspect.companyName} (${topProspect.coworkingFitScore}% fit) which is an excellent candidate for a ${topProspect.recommendedProduct}.`
-      : "No major new high-fit leads detected on the radar today.";
-
-    const vacancyText = vacantUnits.length > 0
-      ? `You have ${vacantUnits.length} vacant workspace units available, placing $${vacantMRR.toLocaleString()}/mo in potential MRR at risk. Supporting vacancies: ${vacantUnits.map(u => u.name).slice(0, 3).join(', ')}.`
-      : "Your inventory is currently 100% occupied with zero vacancy leaks! Fantastic job!";
-
-    const riskText = churnRescues > 0 || objections > 0
-      ? `We identified ${churnRescues + objections} potential occupancy risk alerts (objections from recent tours or active downgrade risks).`
-      : "No active workspace churn risks or tour objections logged in the past 48 hours.";
-
-    // First-party Local Opportunity Miner summaries
-    const minerSummaryText = csvImportsCount > 0 || newsMatchesCount > 0 || needsEnrichmentCount > 0 || virtualOfficeSOSCount > 0
-      ? ` Local Opportunity Miner highlights: ${csvImportsCount > 0 ? `${csvImportsCount} new local businesses were imported from your chamber list.` : ''} ${newsMatchesCount > 0 ? `${newsMatchesCount} companies from local news match private office inventory.` : ''} ${needsEnrichmentCount > 0 ? `${needsEnrichmentCount} businesses need enrichment before outreach.` : ''} ${virtualOfficeSOSCount > 0 ? `${virtualOfficeSOSCount} newly filed professional services companies are strong virtual office candidates.` : ''}`
-      : " No Local Opportunity Miner signals are queued. No filing source is connected.";
-
-    const summary = `Good morning. Here is your synthesized growth strategy report for today. ${vacancyText} The radar lists ${activeSignals.length} signals in this workspace, ${webVisitors} of them labeled website visitors. Unless you imported them, those are synthetic examples, not live data.${minerSummaryText} ${topProspectText} ${riskText} We recommend dispatching direct outreach campaigns to your top prospects to capture the vacant units.`;
-
-    return {
-      id: `brief-dynamic-${Date.now()}`,
-      locationId: 'loc-sellspace-ne',
-      date: new Date().toISOString().split('T')[0],
-      summary,
-      priorityScore: vacantUnits.length > 0 ? 92 : 80,
-      generatedBy: 'Local summary of this workspace (no AI model)'
-    };
-  };
-
-  // SellSpace Onboarding Sync temporary states
-  const [wizardSyncedMembers, setWizardSyncedMembers] = useState<unknown[]>([])
-  const [wizardSyncedInventory, setWizardSyncedInventory] = useState<unknown[]>([])
-  const [wizardSyncLogs, setWizardSyncLogs] = useState<string[]>([])
-
-  // Stateful Daily SOP Checklists & Objections CoPilot states
-  const [isCopilotOpen, setIsCopilotOpen] = useState(false)
-  const [copilotActiveTab, setCopilotActiveTab] = useState<'sop' | 'objections' | 'walkthrough' | 'jargon' | 'setup'>('objections')
-  const [copilotMode, setCopilotMode] = useState<'sales' | 'onboarding' | 'ops'>('sales')
-  const [copilotPrompt, setCopilotPrompt] = useState('')
-  const [copilotCheckedItems, setCopilotCheckedItems] = useState<Record<string, boolean>>(() => {
-    const saved = localStorage.getItem('crm_copilot_checked')
-    return saved ? JSON.parse(saved) : {}
-  })
-  const [walkthroughActiveStep, setWalkthroughActiveStep] = useState<number | null>(null)
-
-  const [copilotPosition, setCopilotPosition] = useState(() => {
-    try {
-      const saved = localStorage.getItem('crm_copilot_position')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        // Clamp to screen boundaries to ensure it is visible
-        const clampedX = Math.max(10, Math.min(parsed.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 200))
-        const clampedY = Math.max(10, Math.min(parsed.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - 100))
-        return { x: clampedX, y: clampedY }
-      }
-      return typeof window !== 'undefined' 
-        ? { x: window.innerWidth - 200, y: window.innerHeight - 100 }
-        : { x: 1000, y: 700 }
-    } catch {
-      return typeof window !== 'undefined'
-        ? { x: window.innerWidth - 200, y: window.innerHeight - 100 }
-        : { x: 1000, y: 700 }
-    }
-  })
-
-  useEffect(() => {
-    localStorage.setItem('crm_copilot_position', JSON.stringify(copilotPosition))
-  }, [copilotPosition])
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const handleResize = () => {
-      setCopilotPosition(prev => clampCopilotPosition(prev, { width: 230, height: 58 }))
-    }
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [])
-
-  const copilotDraggingRef = useRef(false)
-  const copilotDragMovedRef = useRef(false)
-  const copilotOffsetRef = useRef({ x: 0, y: 0 })
-
-  const clampCopilotPosition = (
-    pos: { x: number; y: number },
-    size: { width: number; height: number }
-  ) => {
-    if (typeof window === 'undefined') return pos
-    return {
-      x: Math.max(10, Math.min(window.innerWidth - size.width - 10, pos.x)),
-      y: Math.max(10, Math.min(window.innerHeight - size.height - 10, pos.y))
-    }
-  }
-
-  const handleCopilotHeaderMouseDown = (e: React.MouseEvent) => {
-    if (e.button !== 0) return
-    copilotDraggingRef.current = true
-    copilotOffsetRef.current = {
-      x: e.clientX - copilotPosition.x,
-      y: e.clientY - copilotPosition.y
-    }
-    
-    const handleMouseMove = (event: MouseEvent) => {
-      if (!copilotDraggingRef.current) return
-      const newX = event.clientX - copilotOffsetRef.current.x
-      const newY = event.clientY - copilotOffsetRef.current.y
-      
-      setCopilotPosition(clampCopilotPosition({ x: newX, y: newY }, { width: 620, height: 720 }))
-    }
-
-    const handleMouseUp = () => {
-      copilotDraggingRef.current = false
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
-    }
-
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
-  }
-
-  const handleCopilotTriggerMouseDown = (e: React.MouseEvent) => {
-    if (e.button !== 0) return
-    copilotDraggingRef.current = true
-    copilotDragMovedRef.current = false
-    copilotOffsetRef.current = {
-      x: e.clientX - copilotPosition.x,
-      y: e.clientY - copilotPosition.y
-    }
-
-    const handleMouseMove = (event: MouseEvent) => {
-      if (!copilotDraggingRef.current) return
-      const newX = event.clientX - copilotOffsetRef.current.x
-      const newY = event.clientY - copilotOffsetRef.current.y
-      if (Math.abs(newX - copilotPosition.x) > 4 || Math.abs(newY - copilotPosition.y) > 4) {
-        copilotDragMovedRef.current = true
-      }
-      setCopilotPosition(clampCopilotPosition({ x: newX, y: newY }, { width: 230, height: 58 }))
-    }
-
-    const handleMouseUp = () => {
-      copilotDraggingRef.current = false
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
-      window.setTimeout(() => {
-        copilotDragMovedRef.current = false
-      }, 80)
-    }
-
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
-  }
-
-  const openCopilotDrawer = () => {
-    if (copilotDragMovedRef.current) return
-    setCopilotPosition(prev => clampCopilotPosition(prev, { width: 620, height: 720 }))
-    setIsCopilotOpen(true)
-  }
-
-  const handleChecklistItemClick = (label: string) => {
-    setCopilotActiveTab('objections')
-    setCopilotPrompt(`Explain the SOP procedure for "${label}" and tell the community manager the next action.`)
-  }
-
   // Integration Overlay States: Stripe Checkouts & Twilio SMS outbound quick dispatchers
   const [stripePaymentLinks, setStripePaymentLinks] = useState<Record<string, string>>({})
-  const [stripeGeneratingForLeadId, setStripeGeneratingForLeadId] = useState<string | null>(null)
-  const [billingLoadingTier, setBillingLoadingTier] = useState<string | null>(null)
-  const [twilioSmsTexts, setTwilioSmsTexts] = useState<Record<string, string>>({})
-
-  // Lead Enrichment and Custom Skills state variables
-  const [enrichingLeadId, setEnrichingLeadId] = useState<string | null>(null)
   
 
 
-  useEffect(() => {
-    localStorage.setItem('crm_copilot_checked', JSON.stringify(copilotCheckedItems))
-  }, [copilotCheckedItems])
 
   // SellSpace AI global keyboard hotkeys listener
   useEffect(() => {
@@ -854,17 +547,6 @@ export default function CrmPortal() {
     };
   }, []);
 
-  // CSV file content holder
-  const [csvContent, setCsvContent] = useState('')
-  const [csvParseSuccess, setCsvParseSuccess] = useState<string | null>(null)
-
-  // AI CoPilot prompt and history
-  const [aiPrompt, setAiPrompt] = useState('')
-  const [aiChat, setAiChat] = useState<Array<{ sender: 'user' | 'ai'; text: string; action?: { label: string; payload: unknown; type: string } }>>([
-    { sender: 'ai', text: 'Welcome to the **SellSpace AI CoPilot**. I can help you write follow-up drafts, query your pipelines, analyze pricing, or construct automation campaigns. Try clicking one of the templates below or type a query!' },
-  ])
-  const chatEndRef = useRef<HTMLDivElement>(null)
-
   // Lead response draft temporary holder
   const [aiDraftMessage, setAiDraftMessage] = useState<string | null>(null)
   const [draftMessageType, setDraftMessageType] = useState<'email' | 'sms'>('email')
@@ -896,8 +578,7 @@ export default function CrmPortal() {
   const [selectedSignatureTier, setSelectedSignatureTier] = useState<'good' | 'better' | 'best'>('better')
   const [celebrationState, setCelebrationState] = useState(false)
 
-  // Billing portal subscription setting
-  const [billingTier, setBillingTier] = useState<string>(() => localStorage.getItem('crm_billing_tier') || 'Growth')
+
 
   const hydrateCloudData = async () => {
     if (isSandboxWorkspace(activeWorkspaceId, isDemoPresentationMode)) {
@@ -907,18 +588,17 @@ export default function CrmPortal() {
     }
 
     if (!supabase) {
-      console.log('🔌 Supabase credentials missing. Operating in offline localStorage mode.');
+      console.info('Supabase credentials missing. Operating in offline localStorage mode.');
       setIsHydrated(true);
       return;
     }
 
     try {
-      console.log('☁️ Querying cloud workspaces...');
-      const { data: locs, error: locsErr } = await supabase.from('locations').select('*').eq('workspace_id', activeWorkspaceId);
+            const { data: locs, error: locsErr } = await supabase.from('locations').select('*').eq('workspace_id', activeWorkspaceId);
       if (locsErr) throw locsErr;
 
       if (!locs || locs.length === 0) {
-        console.log('☁️ Supabase workspace records not found. Since this is a live workspace, we will not auto-seed demo data.');
+        console.info('Supabase workspace records not found. Since this is a live workspace, we will not auto-seed demo data.');
         setIsCloudActive(true);
         setIsHydrated(true);
         return;
@@ -1019,16 +699,6 @@ export default function CrmPortal() {
       const { data: synclogs } = await supabase.from('integration_sync_logs').select('*').eq('workspace_id', activeWorkspaceId);
       if (synclogs) setIntegrationSyncLogs(synclogs as unknown as IntegrationSyncLog[]);
 
-      const { data: workspaces, error: wsErr } = await supabase
-        .from('workspaces')
-        .select('custom_domain')
-        .eq('id', activeWorkspaceId)
-        .single();
-      if (workspaces && !wsErr && workspaces.custom_domain) {
-        setCustomDomain(workspaces.custom_domain);
-        localStorage.setItem('crm_custom_domain', workspaces.custom_domain);
-      }
-
       const { data: brands } = await supabase.from('branding_settings').select('*').eq('workspace_id', activeWorkspaceId);
       if (brands && brands.length > 0) {
         const brand = brands[0];
@@ -1053,7 +723,7 @@ export default function CrmPortal() {
       setIsHydrated(true);
 
     } catch (err) {
-      console.error('⚠️ Supabase connection error. Operating in local storage mode:', err);
+      console.error('Supabase connection error. Operating in local storage mode:', err);
       setIsCloudActive(false);
       setIsHydrated(true);
     }
@@ -1061,24 +731,6 @@ export default function CrmPortal() {
 
   // Asynchronously synchronize remote Supabase database tables on mount
   useEffect(() => {
-    // Intercept successful Stripe SaaS Billing session redirects
-    const urlParams = new URLSearchParams(window.location.search);
-    const billingSuccess = urlParams.get('billing_success');
-    const newTier = urlParams.get('tier');
-    if (billingSuccess === 'true' && newTier) {
-      setBillingTier(newTier);
-      localStorage.setItem('crm_billing_tier', newTier);
-      logSystemAction('Subscription Upgraded', `Successfully activated active ${newTier} plan via Stripe Checkout.`);
-      
-      // Update location query without full page reload
-      const cleanUrl = window.location.pathname;
-      window.history.replaceState({}, document.title, cleanUrl);
-      
-      setTimeout(() => {
-        showToast(`Workspace plan updated to ${newTier}.`, 'ok');
-      }, 500);
-    }
-
     hydrateCloudData();
   }, [activeWorkspaceId]);
 
@@ -1337,9 +989,6 @@ export default function CrmPortal() {
     }
   }, [brandName, brandLogo, brandColor, googleReviewLink, reviewRequests, googleReviews, zapierWebhookUrl, activeWorkspaceId, isHydrated, canWriteToCloud])
 
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [aiChat])
 
   // Load automations from Vercel Serverless Backend on mount
   useEffect(() => {
@@ -1365,31 +1014,8 @@ export default function CrmPortal() {
   // Current active location
   const currentLoc = locations[selectedLocIndex] ?? defaultLocations[0]
 
-  // Get Brand Color Tokens mapping
-  const themeTokens = useMemo(() => {
-    const tokens: Record<string, { primary: string; dark: string; soft: string }> = {
-      green: { primary: '#00a651', dark: '#00783b', soft: '#dff7e9' },
-      blue: { primary: '#0088cc', dark: '#005580', soft: '#e6f7ff' },
-      indigo: { primary: '#5856d6', dark: '#3c3a9d', soft: '#ececff' },
-      purple: { primary: '#8e44ad', dark: '#6c3483', soft: '#f4e6f9' },
-      orange: { primary: '#e67e22', dark: '#bf5a00', soft: '#fdf2e9' },
-      charcoal: { primary: '#2c3e50', dark: '#1a252f', soft: '#eaeded' },
-      rose: { primary: '#d81b60', dark: '#a00f40', soft: '#fce4ec' }
-    }
-    const activeColor = onboardingStep !== null ? wizardBrandColor : brandColor
-    return tokens[activeColor] || tokens.green
-  }, [brandColor, wizardBrandColor, onboardingStep])
-
   // Calculated Metrics
   const activeLeadsCount = useMemo(() => leads.filter(isOpenLead).length, [leads])
-  // Close rate = won / (won + lost). With nothing closed yet there is no rate to show.
-  const closedLeadsCount = useMemo(() => leads.filter(l => isWonLead(l) || isLostLead(l)).length, [leads])
-  const conversionRate = useMemo(() => {
-    if (closedLeadsCount === 0) return 0
-    return Math.round((leads.filter(isWonLead).length / closedLeadsCount) * 100)
-  }, [leads, closedLeadsCount])
-  const wonLeadsCount = useMemo(() => leads.filter(isWonLead).length, [leads])
-  const conversionRateLabel = closedLeadsCount === 0 ? '—' : `${conversionRate}%`
 
   // Calculate live occupancy stats from actual inventory status
   const occupancyStats = useMemo(() => {
@@ -1430,317 +1056,6 @@ export default function CrmPortal() {
       .reduce((acc, lead) => acc + leadMonthlyValue(lead).amount * stageProbability(lead.status), 0)
   }, [leads])
 
-  const copilotCompletedCount = useMemo(() => Object.keys(copilotCheckedItems).filter(k => copilotCheckedItems[k]).length, [copilotCheckedItems])
-  const copilotCompletionPercent = Math.round((copilotCompletedCount / 13) * 100)
-  const copilotHotLeads = useMemo(() => (
-    [...leads]
-      .filter(lead => lead.status !== 'Won - Active Member' && lead.status !== 'Lost')
-      .sort((a, b) => (b.urgencyScore + b.intentScore) - (a.urgencyScore + a.intentScore))
-      .slice(0, 3)
-  ), [leads])
-  const copilotTodayTours = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10)
-    return tours.filter(tour => tour.scheduledAt.slice(0, 10) === today && tour.status !== 'Canceled')
-  }, [tours])
-  const copilotVacantUnits = useMemo(() => (
-    inventory.filter(unit => unit.status === 'Available' && (unit.type === 'Private Office' || unit.type === 'Dedicated Desk'))
-  ), [inventory])
-  const copilotOpenTasks = useMemo(() => {
-    const followUps = leads.filter(lead => ['New Inquiry', 'Qualified', 'Tour Scheduled', 'Tour Confirmed', 'Agreement/Proposal Sent'].includes(lead.status)).length
-    return followUps + copilotTodayTours.length + copilotVacantUnits.length
-  }, [leads, copilotTodayTours.length, copilotVacantUnits.length])
-  const copilotTourBookingRate = useMemo(() => {
-    const tourReadyLeads = leads.filter(lead => ['Qualified', 'Tour Scheduled', 'Tour Confirmed', 'Tour Completed', 'Agreement/Proposal Sent', 'Won - Active Member'].includes(lead.status)).length
-    if (tourReadyLeads === 0) return 0
-    return Math.min(100, Math.round((tours.length / tourReadyLeads) * 100))
-  }, [leads, tours.length])
-  const copilotSpeedToLeadReady = automations.some(automation => automation.name.toLowerCase().includes('speed-to-lead') && automation.status === 'Active')
-  const copilotKpis = useMemo(() => ([
-    {
-      label: 'Speed-to-lead',
-      current: copilotSpeedToLeadReady ? 'Automation active' : 'Needs automation',
-      target: '< 5 min',
-      progress: copilotSpeedToLeadReady ? 100 : 35,
-      status: copilotSpeedToLeadReady ? 'On target' : 'At risk',
-      actionLabel: 'Review lead queue',
-      tab: 'leads',
-      prompt: 'Audit speed-to-lead for today and tell me which inbound leads need a reply.'
-    },
-    {
-      label: 'Tour booking rate',
-      current: `${copilotTourBookingRate}%`,
-      target: '75%',
-      progress: Math.min(100, Math.round((copilotTourBookingRate / 75) * 100)),
-      status: copilotTourBookingRate >= 75 ? 'On target' : 'Below target',
-      actionLabel: 'Open tours',
-      tab: 'tours',
-      prompt: 'Which qualified leads should be converted into booked tours today?'
-    },
-    {
-      label: 'Tour-to-close',
-      current: conversionRateLabel,
-      target: '35%',
-      progress: Math.min(100, Math.round((conversionRate / 35) * 100)),
-      status: conversionRate >= 35 ? 'On target' : 'Coach follow-up',
-      actionLabel: 'Review pipeline',
-      tab: 'pipeline',
-      prompt: 'Review tour-to-close performance and tell me which deals need a closing action.'
-    },
-    {
-      label: 'Occupancy',
-      current: `${occupancyStats.overallOccupancyPercent}%`,
-      target: '92%',
-      progress: Math.min(100, Math.round((occupancyStats.overallOccupancyPercent / 92) * 100)),
-      status: occupancyStats.overallOccupancyPercent >= 92 ? 'On target' : `${copilotVacantUnits.length} units open`,
-      actionLabel: 'Open inventory',
-      tab: 'inventory',
-      prompt: 'Summarize vacant offices and recommend the best outreach campaign to fill them.'
-    },
-    {
-      label: 'Roster sync',
-      current: currentLoc.platform ? 'Platform mapped' : 'Needs setup',
-      target: '100% match',
-      progress: currentLoc.platform ? 80 : 30,
-      status: currentLoc.platform ? currentLoc.platform : 'Not connected',
-      actionLabel: 'Open integrations',
-      tab: 'integrations',
-      prompt: 'Check member roster and access sync readiness for this workspace.'
-    }
-  ]), [copilotSpeedToLeadReady, copilotTourBookingRate, conversionRate, conversionRateLabel, occupancyStats.overallOccupancyPercent, copilotVacantUnits.length, currentLoc.platform])
-
-  const workspacePulse = useMemo(() => {
-    const activeAutomations = automations.filter(automation => automation.status === 'Active').length
-    const qualifiedLeads = leads.filter(lead => lead.status === 'Qualified').length
-    const proposalLeads = proposals.filter(proposal => proposal.status === 'Sent' || proposal.status === 'Draft').length
-    const confirmedTours = tours.filter(tour => tour.status === 'Confirmed' || tour.status === 'Scheduled').length
-    const openObjections = tours.filter(tour => (tour.objections || []).length > 0).length
-    const reservedUnits = inventory.filter(unit => unit.status === 'Reserved').length
-    const maintenanceUnits = inventory.filter(unit => unit.status === 'Maintenance').length
-    const avgReviewRating = googleReviews.length
-      ? (googleReviews.reduce((sum, review) => sum + review.rating, 0) / googleReviews.length).toFixed(1)
-      : 'N/A'
-
-    const defaultPulse = {
-      title: 'Workspace pulse',
-      summary: `${currentLoc.name} operating snapshot`,
-      prompt: 'Review the workspace pulse and tell me what the manager should do next.',
-      items: [
-        { label: 'Active leads', value: activeLeadsCount, detail: `${copilotHotLeads.length} high-priority`, tab: 'leads' },
-        { label: 'Occupancy', value: `${occupancyStats.overallOccupancyPercent}%`, detail: `${occupancyStats.vacantCapable} vacancy slots`, tab: 'inventory' },
-        { label: 'Pipeline MRR', value: `$${Math.round(pipelineMrr).toLocaleString()}`, detail: `${proposalLeads} proposals out`, tab: 'pipeline' },
-        { label: 'Automations', value: activeAutomations, detail: 'active workflows', tab: 'automations' }
-      ]
-    }
-
-    const pulseByTab: Record<string, typeof defaultPulse> = {
-      home: {
-        title: 'Today command pulse',
-        summary: 'Daily manager priorities',
-        prompt: 'Review today dashboard and give me the three highest-impact manager actions.',
-        items: defaultPulse.items
-      },
-      leads: {
-        title: 'Lead desk pulse',
-        summary: 'Inbound demand and follow-up pressure',
-        prompt: 'Review the lead desk and tell me which prospects need immediate follow-up.',
-        items: [
-          { label: 'Active leads', value: activeLeadsCount, detail: `${qualifiedLeads} qualified`, tab: 'leads' },
-          { label: 'Top lead', value: copilotHotLeads[0]?.name || 'None', detail: copilotHotLeads[0]?.interest || 'No hot lead', tab: 'leads' },
-          { label: 'Pipeline MRR', value: `$${Math.round(pipelineMrr).toLocaleString()}`, detail: 'weighted value', tab: 'pipeline' },
-          { label: 'Speed-to-lead', value: copilotSpeedToLeadReady ? 'Active' : 'Needs setup', detail: 'response workflow', tab: 'automations' }
-        ]
-      },
-      tours: {
-        title: 'Tour desk pulse',
-        summary: 'Tour readiness and objection capture',
-        prompt: 'Review tours and tell me which prospects need prep, confirmation, or objection follow-up.',
-        items: [
-          { label: 'Scheduled tours', value: confirmedTours, detail: `${copilotTodayTours.length} today`, tab: 'tours' },
-          { label: 'Open objections', value: openObjections, detail: 'need follow-up', tab: 'tours' },
-          { label: 'Tour booking', value: `${copilotTourBookingRate}%`, detail: 'vs 75% target', tab: 'tours' },
-          { label: 'Tour-to-close', value: conversionRateLabel, detail: 'close rate', tab: 'pipeline' }
-        ]
-      },
-      pipeline: {
-        title: 'Pipeline pulse',
-        summary: 'Deal movement and close risk',
-        prompt: 'Review the pipeline and identify the deals most likely to close or stall.',
-        items: [
-          { label: 'Open deals', value: activeLeadsCount, detail: 'not won or lost', tab: 'pipeline' },
-          { label: 'Pipeline MRR', value: `$${Math.round(pipelineMrr).toLocaleString()}`, detail: 'weighted', tab: 'pipeline' },
-          { label: 'Proposals', value: proposalLeads, detail: 'sent and pending', tab: 'pipeline' },
-          { label: 'Close rate', value: conversionRateLabel, detail: 'won/lost history', tab: 'reports' }
-        ]
-      },
-      inventory: {
-        title: 'Space pulse',
-        summary: 'Occupancy and inventory readiness',
-        prompt: 'Review inventory and recommend the best plan to fill vacant spaces.',
-        items: [
-          { label: 'Occupancy', value: `${occupancyStats.overallOccupancyPercent}%`, detail: `${occupancyStats.occupiedCapable}/${occupancyStats.totalCapable} filled`, tab: 'inventory' },
-          { label: 'Vacant units', value: copilotVacantUnits.length, detail: copilotVacantUnits[0]?.name || 'No open unit', tab: 'inventory' },
-          { label: 'Reserved', value: reservedUnits, detail: 'held inventory', tab: 'inventory' },
-          { label: 'Maintenance', value: maintenanceUnits, detail: 'offline spaces', tab: 'inventory' }
-        ]
-      },
-      integrations: {
-        title: 'Integration pulse',
-        summary: 'Credentials stored on the server and import options',
-        prompt: 'Review integrations and tell me what should be connected before going live.',
-        items: [
-          { label: 'Primary platform', value: currentLoc.platform || 'Not set', detail: 'workspace system', tab: 'integrations' },
-          { label: 'Automations', value: activeAutomations, detail: 'active workflows', tab: 'automations' },
-          { label: 'Billing', value: 'Review', detail: 'Stripe readiness', tab: 'billing' },
-          { label: 'Migration', value: 'Available', detail: 'CSV import tools', tab: 'migration' }
-        ]
-      },
-      automations: {
-        title: 'Marketing automation pulse',
-        summary: 'Follow-up workflows and campaign readiness',
-        prompt: 'Review automations and recommend the most valuable coworking workflow to create next.',
-        items: [
-          { label: 'Active workflows', value: activeAutomations, detail: 'running now', tab: 'automations' },
-          { label: 'Lead response', value: copilotSpeedToLeadReady ? 'Active' : 'Missing', detail: 'speed-to-lead', tab: 'automations' },
-          { label: 'Hot leads', value: copilotHotLeads.length, detail: 'need nurture', tab: 'leads' },
-          { label: 'Campaign idea', value: 'Vacancy fill', detail: 'broker + lead outreach', tab: 'ai' }
-        ]
-      },
-      reports: {
-        title: 'Reporting pulse',
-        summary: 'Performance snapshot',
-        prompt: 'Review reports and explain the biggest opportunity or risk in plain English.',
-        items: [
-          { label: 'Conversion', value: conversionRateLabel, detail: 'funnel close rate', tab: 'reports' },
-          { label: 'Occupancy', value: `${occupancyStats.overallOccupancyPercent}%`, detail: 'current status', tab: 'inventory' },
-          { label: 'Pipeline MRR', value: `$${Math.round(pipelineMrr).toLocaleString()}`, detail: 'weighted', tab: 'pipeline' },
-          { label: 'Tour booking', value: `${copilotTourBookingRate}%`, detail: 'sales activity', tab: 'tours' }
-        ]
-      },
-      occupancy: {
-        title: 'Occupancy intelligence pulse',
-        summary: 'Revenue leakage and fill-rate signals',
-        prompt: 'Review occupancy intelligence and tell me what revenue leakage to fix first.',
-        items: [
-          { label: 'Occupancy', value: `${occupancyStats.overallOccupancyPercent}%`, detail: `${occupancyStats.vacantCapable} open slots`, tab: 'occupancy' },
-          { label: 'Vacant units', value: copilotVacantUnits.length, detail: copilotVacantUnits[0]?.name || 'No open unit', tab: 'inventory' },
-          { label: 'Pipeline MRR', value: `$${Math.round(pipelineMrr).toLocaleString()}`, detail: 'can fill vacancy', tab: 'pipeline' },
-          { label: 'Tour booking', value: `${copilotTourBookingRate}%`, detail: 'demand conversion', tab: 'tours' }
-        ]
-      },
-      brokers: {
-        title: 'Broker partner pulse',
-        summary: 'Referral network and vacancy broadcast readiness',
-        prompt: 'Review broker relationships and draft the best vacancy update for partners.',
-        items: [
-          { label: 'Broker partners', value: selectedBrokerIds.length, detail: 'selected network', tab: 'brokers' },
-          { label: 'Vacant units', value: copilotVacantUnits.length, detail: 'broadcast inventory', tab: 'inventory' },
-          { label: 'Pipeline MRR', value: `$${Math.round(pipelineMrr).toLocaleString()}`, detail: 'lead value', tab: 'pipeline' },
-          { label: 'Top vacancy', value: copilotVacantUnits[0]?.name || 'None', detail: 'available now', tab: 'inventory' }
-        ]
-      },
-      billing: {
-        title: 'Billing readiness pulse',
-        summary: 'Checkout, proposal, and revenue handoff status',
-        prompt: 'Review billing readiness and tell me what must be fixed before paid onboarding.',
-        items: [
-          { label: 'Pipeline MRR', value: `$${Math.round(pipelineMrr).toLocaleString()}`, detail: 'ready to monetize', tab: 'pipeline' },
-          { label: 'Payment links', value: Object.keys(stripePaymentLinks).length, detail: 'generated links', tab: 'billing' },
-          { label: 'Proposals', value: proposalLeads, detail: 'awaiting close', tab: 'pipeline' },
-          { label: 'Billing system', value: 'Stripe', detail: 'review setup', tab: 'billing' }
-        ]
-      },
-      migration: {
-        title: 'Migration pulse',
-        summary: 'Import readiness and source data quality',
-        prompt: 'Review migration readiness and tell me how to safely import coworking CRM data.',
-        items: [
-          { label: 'Import tools', value: 'Ready', detail: 'CSV samples validated', tab: 'migration' },
-          { label: 'Active leads', value: activeLeadsCount, detail: 'current records', tab: 'leads' },
-          { label: 'Inventory units', value: inventory.length, detail: 'current spaces', tab: 'inventory' },
-          { label: 'Automations', value: activeAutomations, detail: 'preserve workflow', tab: 'automations' }
-        ]
-      },
-      reputation: {
-        title: 'Reputation pulse',
-        summary: 'Review quality and member sentiment',
-        prompt: 'Review reputation signals and draft the most useful owner response.',
-        items: [
-          { label: 'Review rating', value: avgReviewRating, detail: 'Google average', tab: 'reputation' },
-          { label: 'Reviews', value: googleReviews.length, detail: 'tracked feedback', tab: 'reputation' },
-          { label: 'Request link', value: googleReviewLink ? 'Ready' : 'Missing', detail: 'review capture', tab: 'reputation' },
-          { label: 'Automations', value: activeAutomations, detail: 'request workflows', tab: 'automations' }
-        ]
-      },
-      relations: {
-        title: 'Member graph pulse',
-        summary: 'Roster, inventory, billing, and access relationships',
-        prompt: 'Review member relationship graph readiness and identify the biggest sync risk.',
-        items: [
-          { label: 'Synced members', value: syncStatsResult?.members ?? 0, detail: 'last sync result', tab: 'relations' },
-          { label: 'Synced units', value: syncStatsResult?.units ?? inventory.length, detail: 'space graph', tab: 'inventory' },
-          { label: 'Sync MRR', value: `$${(syncStatsResult?.mrr ?? Math.round(pipelineMrr)).toLocaleString()}`, detail: 'mapped revenue', tab: 'billing' },
-          { label: 'Platform', value: currentLoc.platform || 'Not set', detail: 'source system', tab: 'integrations' }
-        ]
-      },
-      ai: {
-        title: 'AI command pulse',
-        summary: 'Ask, analyze, and approve CRM actions',
-        prompt: 'Review the CRM context and suggest the best prompt to run next.',
-        items: [
-          { label: 'Recent messages', value: aiChat.length, detail: 'command thread', tab: 'ai' },
-          { label: 'Hot leads', value: copilotHotLeads.length, detail: 'available context', tab: 'leads' },
-          { label: 'Vacancy', value: copilotVacantUnits.length, detail: 'spaces to fill', tab: 'inventory' },
-          { label: 'Setup mode', value: copilotMode, detail: 'CoPilot context', tab: 'ai' }
-        ]
-      },
-      settings: {
-        title: 'Settings pulse',
-        summary: 'Workspace setup and dashboard customization',
-        prompt: 'Review settings and identify what an operator should configure before launch.',
-        items: [
-          { label: 'Locations', value: locations.length, detail: 'demo workspaces', tab: 'settings' },
-          { label: 'Widgets', value: enabledDashboardWidgets.length, detail: 'shown on dashboard', tab: 'settings' },
-          { label: 'Custom fields', value: customFields.length, detail: 'configuration preview', tab: 'settings' },
-          { label: 'Integrations', value: integrationConnections.length, detail: 'demo connection records', tab: 'integrations' }
-        ]
-      }
-    }
-
-    return pulseByTab[activeTab] || defaultPulse
-  }, [
-    activeTab,
-    conversionRateLabel,
-    proposals,
-    activeLeadsCount,
-    aiChat.length,
-    automations,
-    copilotHotLeads,
-    copilotMode,
-    copilotSpeedToLeadReady,
-    copilotTodayTours.length,
-    copilotTourBookingRate,
-    copilotVacantUnits,
-    currentLoc.name,
-    currentLoc.platform,
-    googleReviewLink,
-    googleReviews,
-    customFields.length,
-    enabledDashboardWidgets.length,
-    integrationConnections.length,
-    inventory,
-    leads,
-    locations.length,
-    occupancyStats.occupiedCapable,
-    occupancyStats.overallOccupancyPercent,
-    occupancyStats.totalCapable,
-    occupancyStats.vacantCapable,
-    pipelineMrr,
-    selectedBrokerIds.length,
-    stripePaymentLinks,
-    syncStatsResult,
-    tours
-  ])
-
   // Custom UI Audit logger helper
   const logSystemAction = (actionName: string, detailText: string, stateSnapshotObj?: unknown) => {
     const newLog: AuditLog = {
@@ -1772,8 +1087,7 @@ export default function CrmPortal() {
       return;
     }
 
-    console.log(`🚀 Dispatching outbound webhook event '${eventType}' to Zapier...`);
-    try {
+        try {
       const response = await fetch(zapierWebhookUrl, {
         method: 'POST',
         headers: {
@@ -1787,9 +1101,9 @@ export default function CrmPortal() {
           data: payload
         })
       });
-      console.log(`✅ Webhook event '${eventType}' dispatched successfully! Status:`, response.status);
+      console.info(`Webhook event '${eventType}' sent. Status:`, response.status);
     } catch (err) {
-      console.error(`❌ Failed to dispatch outbound webhook event '${eventType}':`, err);
+      console.error(`Failed to send webhook event '${eventType}':`, err);
     }
   };
 
@@ -1813,120 +1127,26 @@ export default function CrmPortal() {
     window.setTimeout(() => setWebhookStatus(null), 5000)
   }
 
-  // Synchronizer tool trigger for WMS stacks
-  // Handle CSV lead upload parsing
-  const handleParseCsv = () => {
-    if (!csvContent.trim()) {
-      showToast('Enter or select CSV content first.', 'warn')
-      return
-    }
-    const lines = csvContent.split('\n')
-    const addedLeads: Lead[] = []
-    const snapshot = { leads }
-
-    lines.forEach((line, index) => {
-      if (index === 0 || !line.trim()) return // Skip headers or empty lines
-      const cols = line.split(',')
-      if (cols.length < 5) return
-
-      const name = cols[0]?.trim()
-      const company = cols[1]?.trim()
-      const email = cols[2]?.trim()
-      const phone = cols[3]?.trim()
-      const interest = cols[4]?.trim()
-      const teamSize = parseInt(cols[5]?.trim() || '1')
-
-      if (name && email) {
-        addedLeads.push({
-          id: `lead-csv-${Date.now()}-${index}`,
-          name,
-          company: company || 'Individual',
-          email,
-          phone: phone || 'N/A',
-          source: 'CSV Upload',
-          interest: interest || 'Dedicated Desk',
-          teamSize,
-          startDate: '2026-06-01',
-          status: 'Qualified',
-          urgencyScore: 70,
-          intentScore: 60,
-          summary: `Imported via CSV upload line ${index}.`,
-          missingInfo: [],
-          history: [{ date: crmToday, action: 'CSV Imported', note: 'Batch CSV record parsing.' }],
-        })
-      }
-    })
-
-    if (addedLeads.length > 0) {
-      setLeads(prev => [...addedLeads, ...prev])
-      logSystemAction('CSV Batch Import', `Imported ${addedLeads.length} leads successfully from CSV parser.`, snapshot)
-      setCsvParseSuccess(`Successfully imported ${addedLeads.length} leads! View them in the Leads Inbox.`)
-      setCsvContent('')
-      setTimeout(() => setCsvParseSuccess(null), 4000)
-    } else {
-      showToast('Could not parse valid records from CSV format. Check column mapping.', 'warn')
-    }
-  }
-
-  // Onboarding wizard completion
   // Onboarding wizard completion
   const handleCompleteWizard = () => {
-    const finalLocName = wizardLocName || `${wizardCompany || 'SellSpace'} ${wizardMarket || 'Downtown'}`
-    const finalMarket = wizardMarket || 'Minneapolis, MN'
-    const finalAddress = wizardAddress || '100 Main St, Metro Center'
-    
-    // Save white-label branding variables
-    setBrandName(wizardBrandName || wizardCompany || 'SellSpace AI')
-    setBrandLogo(wizardBrandLogo)
-    setBrandColor(wizardBrandColor)
-    setDeskworksApiKey(wizardDeskworksApiKey)
-    setDeskworksHostDomain(wizardDeskworksHost)
+    const finalLocName = wizardLocName.trim() || wizardCompany.trim() || 'Main location'
+    setBrandName(wizardBrandName || wizardCompany || 'SellSpace')
 
     const newLoc: Location = {
       id: `loc-${Date.now()}`,
       name: finalLocName,
-      market: finalMarket,
-      address: finalAddress,
-      capacity: `${wizardSeatsCount} seats, ${wizardOfficesCount} private offices`,
-      pricing: wizardPricing || `$350-$4800/mo`,
-      platform: wizardPlatform,
-      goals: onboardingGoals.map(g => {
-        if (g === 'occupancy') return 'Increase Occupancy'
-        if (g === 'speed-to-lead') return 'AI Speed-to-lead Responder'
-        if (g === 'churn') return 'Reduce Churn'
-        if (g === 'brokers') return 'Improve Broker Relations'
-        if (g === 'virtual') return 'Grow Virtual Office'
-        if (g === 'tour-conversion') return 'Improve Tour Conversion'
-        return 'Marketing Attribution'
-      }),
-      faqs: ['Wifi: MemberSpacesAuth', 'Access: Kisi Door Access'],
+      market: wizardMarket.trim(),
+      address: wizardAddress.trim(),
+      capacity: '',
+      pricing: '',
+      platform: '',
+      goals: [],
+      faqs: [],
     }
 
     setLocations(prev => [...prev, newLoc])
     setSelectedLocIndex(locations.length) // switch to newly created
 
-    // If imported data exists from Step 4, merge it cleanly!
-    // Simulated sample rows only ever go into the demo. A live workspace imports real files under Import & Migration.
-    if (wizardImportData.length > 0 && isSandboxWorkspace(activeWorkspaceId, isDemoPresentationMode)) {
-      const mappedNewLeads: Lead[] = wizardImportData.map((m, idx) => ({
-        id: `lead-import-${Date.now()}-${idx}`,
-        name: m.name || 'Anonymous Lead',
-        company: m.company || 'Pristine Imported Corp',
-        email: m.email || 'imported@flexspace.com',
-        phone: m.phone || '612-555-0199',
-        source: `AI Migration: ${wizardImportSource}`,
-        interest: m.interest || 'Private Office',
-        teamSize: m.teamSize || 1,
-        startDate: '2026-06-01',
-        status: m.status || 'Qualified',
-        urgencyScore: 82,
-        intentScore: 78,
-        summary: `Synchronized from ${wizardImportSource} during onboarding. Column mapping inferred successfully.`,
-        missingInfo: m.phone ? [] : ['Phone Number'],
-        history: [{ date: '2026-05-30', action: 'CRM Ingested', note: `Auto-mapping completed from source platform.` }]
-      }))
-      setLeads(prev => [...mappedNewLeads, ...prev])
-    }
 
     // Allocate physical flex inventory based on Step 6 pricing inputs
     const mappedNewInventory: InventoryUnit[] = []
@@ -2551,24 +1771,6 @@ export default function CrmPortal() {
     }, 4000);
   };
 
-  // Toggle Inventory Occupancy Status and see real-time updates
-  const handleToggleInventoryStatus = (unitId: string) => {
-    const snapshot = { inventory }
-    setInventory(prev => prev.map(unit => {
-      if (unit.id === unitId) {
-        let nextStatus: 'Available' | 'Occupied' | 'Reserved' | 'Maintenance' = 'Available'
-        if (unit.status === 'Available') nextStatus = 'Occupied'
-        else if (unit.status === 'Occupied') nextStatus = 'Reserved'
-        else if (unit.status === 'Reserved') nextStatus = 'Maintenance'
-        else nextStatus = 'Available'
-
-        return { ...unit, status: nextStatus }
-      }
-      return unit
-    }))
-    logSystemAction('Inventory Status Toggled', `Changed unit status. Occupancy rate recalculated in real-time.`, snapshot)
-  }
-
   // Add new lead manually
   const handleAddManualLead = (e: React.FormEvent) => {
     e.preventDefault()
@@ -2620,215 +1822,6 @@ export default function CrmPortal() {
     setSelectedLeadId(newLead.id)
   }
 
-  // Dynamic AI prompt responses compilation
-  const handleSendAiPrompt = (e?: React.FormEvent, presetText?: string) => {
-    if (e) e.preventDefault()
-    const query = presetText || aiPrompt
-    if (!query.trim()) return
-
-    setAiChat(prev => [...prev, { sender: 'user', text: query }])
-    if (!presetText) setAiPrompt('')
-
-    // Attempt real serverless API call
-    fetch('/api/ai/compile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: query })
-    })
-    .then(res => {
-      if (!res.ok) throw new Error('API server down or invalid method')
-      return res.json()
-    })
-    .then(data => {
-      if (data && (data.status === 'preview' || data.status === 'success')) {
-        let actionObj: { label: string; payload: unknown; type: string } | undefined = undefined
-        const { actionType, mutationDetails, explanation } = data
-
-        if (actionType !== 'UNKNOWN') {
-          const actionLabels: Record<string, string> = {
-            CREATE_FIELD: 'Approve & Create Field',
-            CREATE_AUTOMATION: 'Approve & Deploy Automation',
-            UPDATE_LOCATION_GOAL: 'Approve & Update Location Goal',
-            CREATE_FAQ: 'Approve & Add FAQ',
-          }
-          actionObj = {
-            label: actionLabels[actionType] || 'Approve & Execute Action',
-            type: actionType.toLowerCase(),
-            payload: mutationDetails
-          }
-        }
-
-        const responseText = `### Rules preview\n\n${explanation}\n\n*Local rules only (${data.meta?.modelUsed || 'local-rules-preview'}). No external model was called and nothing was saved.*`
-
-        setAiChat(prev => [...prev, { sender: 'ai', text: responseText, action: actionObj }])
-      } else {
-        throw new Error(data.message || 'API compile returned failure')
-      }
-    })
-    .catch(err => {
-      console.warn('API compiler failed. Using local command fallback:', err)
-      handleLocalAiCommandFallback(query)
-    })
-  }
-
-  // Local static simulation/fallback for CoPilot
-  const handleLocalAiCommandFallback = (query: string) => {
-    const responseText = `### Assistant unavailable\n\nThe rules preview could not run for "*${query}*". No email, text, or record change was made.`
-    setAiChat(prev => [...prev, { sender: 'ai', text: responseText }])
-  }
-
-  const handleSendCopilotPrompt = (e?: React.FormEvent, presetText?: string) => {
-    if (e) e.preventDefault()
-    const query = presetText || copilotPrompt
-    if (!query.trim()) return
-
-    setCopilotActiveTab('objections')
-    handleSendAiPrompt(undefined, query)
-    if (!presetText) setCopilotPrompt('')
-  }
-
-  const handleCopilotModeSelect = (mode: 'sales' | 'onboarding' | 'ops') => {
-    setCopilotMode(mode)
-    if (mode === 'onboarding') {
-      setCopilotActiveTab('setup')
-      setCopilotPrompt('What setup steps are incomplete for this workspace, and what should I do first?')
-    } else if (mode === 'ops') {
-      setCopilotActiveTab('jargon')
-      setCopilotPrompt('Review today operations KPIs and tell me where the workspace is off target.')
-    } else {
-      setCopilotActiveTab('objections')
-      setCopilotPrompt('Which lead should I follow up with next, and what should I say?')
-    }
-  }
-
-  // Handle AI approved operations and log to system audit
-  const handleExecuteAiAction = (action: {
-    label: string
-    payload: {
-      fieldName?: string
-      keyName?: string
-      type?: 'url' | 'number' | 'text'
-      objectType?: 'Location' | 'Lead'
-      name?: string
-      trigger?: string
-      actions?: string[]
-      goal?: string
-      question?: string
-      answer?: string
-      leadId?: string
-      proposal?: string
-      logo?: string
-      color?: string
-    }
-    type: string
-  }) => {
-    const snapshot = { leads, automations }
-    
-    if (action.type === 'update_lead_proposal') {
-      const p = action.payload
-      setLeads(prev => prev.map(l => {
-        if (l.id === p.leadId) {
-          return {
-            ...l,
-            status: 'Negotiation / Objections',
-            history: [...l.history, { date: crmToday, action: 'Objection Draft Saved', note: 'Introductory discount draft saved for staff review.' }],
-          }
-        }
-        return l
-      }))
-      logSystemAction('Objection draft saved', `Saved a local draft note. No email was sent.`, snapshot)
-      showToast('Local draft note saved. No email was sent.', 'info')
-    } else if (action.type === 'broker_outreach') {
-      logSystemAction('Broker draft noted', `No broker message was sent.`)
-      showToast('No outbound broker channel is connected.', 'info')
-    } else if (action.type === 'create_automation') {
-      const { name, trigger, actions } = action.payload
-      fetch('/api/automations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, trigger, actions })
-      })
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.persisted === true && data.automation) {
-          setAutomations(prev => [...prev, data.automation])
-          logSystemAction('Automation Registered', `Stored automation "${name}".`, snapshot)
-          showToast(`"${name}" stored. Configure a delivery provider to send messages.`, 'info')
-        } else {
-          throw new Error(data.message || 'Automation was not stored')
-        }
-      })
-      .catch(err => {
-        console.warn('Fallback to local automation storage:', err)
-        const localAut: Automation = {
-          id: `aut-${Date.now()}`,
-          name,
-          trigger,
-          actions,
-          status: 'Paused',
-          runsCount: 0
-        }
-        setAutomations(prev => [...prev, localAut])
-        logSystemAction('Automation Registered', `Saved browser-only automation "${name}". No messages were scheduled.`, snapshot)
-        showToast(`"${name}" saved locally in this browser.`, 'info')
-      })
-    } else if (action.type === 'create_field') {
-      const { fieldName, keyName, type, objectType } = action.payload
-      const newField: CustomField = {
-        id: `field-${Date.now()}`,
-        fieldName,
-        keyName,
-        type: type || 'text',
-        objectType: objectType || 'Lead'
-      }
-      setCustomFields(prev => [...prev, newField])
-      logSystemAction('Custom Field Created', `Dynamically compiled custom field "${fieldName}" for ${objectType} schema.`, snapshot)
-      showToast(`Added custom field "${fieldName}" to ${objectType}.`, 'ok')
-    } else if (action.type === 'update_location_goal' || action.type === 'update_location_goal') {
-      const { goal } = action.payload
-      setLocations(prev => prev.map((loc, idx) => {
-        if (idx === selectedLocIndex) {
-          return {
-            ...loc,
-            goals: [...(loc.goals || []), goal]
-          }
-        }
-        return loc
-      }))
-      logSystemAction('Location Goal Updated', `Appended active workspace goal: "${goal}"`, snapshot)
-      showToast(`Added location goal: "${goal}".`, 'ok')
-    } else if (action.type === 'create_faq') {
-      const { question, answer } = action.payload
-      const faqText = `Q: ${question} - A: ${answer}`
-      setLocations(prev => prev.map((loc, idx) => {
-        if (idx === selectedLocIndex) {
-          return {
-            ...loc,
-            faqs: [...(loc.faqs || []), faqText]
-          }
-        }
-        return loc
-      }))
-      logSystemAction('SOP FAQ Registered', `Appended location FAQ: "${question}"`, snapshot)
-      showToast(`Added FAQ: "${question}".`, 'ok')
-    } else if (action.type === 'set_branding') {
-      const { name, logo, color } = action.payload
-      if (name) {
-        setBrandName(name)
-        logSystemAction('Workspace Brand Updated', `Renamed CRM console sidebar brand to "${name}".`, snapshot)
-      }
-      if (logo) {
-        setBrandLogo(logo)
-        logSystemAction('Workspace Logo Synchronized', `Synchronized custom brand logo: ${logo}`, snapshot)
-      }
-      if (color) {
-        setBrandColor(color as 'green' | 'blue' | 'indigo' | 'purple' | 'orange' | 'charcoal' | 'rose')
-        logSystemAction('Workspace Color Changed', `Switched theme accent color to ${color}.`, snapshot)
-      }
-      showToast('Workspace settings updated.', 'ok')
-    }
-  }
-
   // Draft Response Assistant
   const handleOpenDraftAssistant = (lead: Lead, type: 'email' | 'sms') => {
     setDraftMessageType(type)
@@ -2867,56 +1860,6 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
     navigator.clipboard?.writeText(aiDraftMessage).catch(() => undefined)
     setAiDraftMessage(null)
     showToast(`Draft copied to clipboard. Paste it into your ${draftMessageType === 'sms' ? 'messaging app' : 'email client'} to send.`, 'ok')
-  }
-
-
-
-  const generateFlyerHtml = () => {
-    const selectedSpaces = inventory.filter(u => selectedSpaceIds.includes(u.id))
-    const spacesListHtml = selectedSpaces.map(u => {
-      const imgUrl = spaceImageUrls[u.id] || 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=600&q=80'
-      return `
-        <div style="border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #ffffff; font-family: sans-serif; margin-bottom: 12px; display: inline-block; width: 48%; box-sizing: border-box; vertical-align: top;">
-          <img src="${imgUrl}" style="width: 100%; height: 110px; object-fit: cover; border-bottom: 1px solid #e2e8f0;" alt="${u.name}" />
-          <div style="padding: 10px;">
-            <h4 style="margin: 0 0 2px 0; font-size: 13px; font-weight: 800; color: #0f172a;">${u.name}</h4>
-            <p style="margin: 0; font-size: 11px; color: #64748b;">${u.type} &bull; ${u.capacity} seats</p>
-            <div style="margin-top: 6px; font-size: 13px; font-weight: 800; color: #059669;">
-              $${u.monthlyPrice}${u.type.includes('Office') || u.type.includes('Desk') ? '/mo' : '/hr'}
-            </div>
-          </div>
-        </div>
-      `
-    }).join('')
-
-    const headshotImg = brokerHeadshotUrl || 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80'
-
-    return `
-<div style="max-width: 600px; margin: 0 auto; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; font-family: system-ui, -apple-system, sans-serif;">
-  <div style="text-align: center; border-bottom: 2px solid #059669; padding-bottom: 16px; margin-bottom: 20px;">
-    <h2 style="margin: 0; color: #0f172a; font-size: 24px; font-weight: 900; letter-spacing: -0.02em;">SellSpace.ai</h2>
-    <p style="margin: 4px 0 0 0; font-size: 13px; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: 0.05em;">Exclusive Workspace Vacancies</p>
-  </div>
-  
-  <div style="margin-bottom: 24px;">
-    <h3 style="margin: 0 0 10px 0; font-size: 18px; font-weight: 800; color: #0f172a;">New Spaces Available Immediately</h3>
-    <p style="margin: 0; font-size: 14px; color: #334155; line-height: 1.5;">We have prime workspace units available at special broker pricing and incentives. Contact us today to schedule client tours!</p>
-  </div>
-
-  <div style="margin-bottom: 20px;">
-    ${spacesListHtml}
-  </div>
-
-  <div style="border-top: 1px solid #e2e8f0; padding-top: 20px; display: flex; align-items: center; gap: 16px;">
-    <img src="${headshotImg}" style="width: 54px; height: 54px; border-radius: 50%; object-fit: cover; border: 1.5px solid #059669;" alt="${brokerSignature.name}" />
-    <div>
-      <h4 style="margin: 0; font-size: 14px; font-weight: 800; color: #0f172a;">${brokerSignature.name}</h4>
-      <p style="margin: 2px 0 0 0; font-size: 12px; color: #64748b;">${brokerSignature.title}</p>
-      <p style="margin: 2px 0 0 0; font-size: 12px; color: #64748b;">Phone: ${brokerSignature.phone} | Email: ${brokerSignature.email}</p>
-    </div>
-  </div>
-</div>
-    `.trim()
   }
 
   return (
@@ -3040,8 +1983,8 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
               </svg>
             </button>
             <div style={{ minWidth: 0 }}>
-              <span className="crm-eyebrow">{currentLoc.market}</span>
-              <h1>{currentLoc.name} CRM</h1>
+              {currentLoc.market && <span className="crm-eyebrow">{currentLoc.market}</span>}
+              <h1>{currentLoc.name}</h1>
             </div>
           </div>
 
@@ -3061,7 +2004,8 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
             {(isDemoPresentationMode || !isOnboardingComplete || activeWorkspaceId === 'mock-workspace-uuid-12345') && (
               <button
                 type="button"
-                className="button small"
+                className="button small crm-demo-toggle"
+                aria-pressed={isDemoPresentationMode}
                 onClick={() => {
                   const newMode = !isDemoPresentationMode
                   setIsDemoPresentationMode(newMode)
@@ -3074,25 +2018,10 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
                 }}
                 title="Load or unload the synthetic sample workspace"
               >
-                {isDemoPresentationMode ? 'Demo Mode' : 'Enable Demo'}
+                {isDemoPresentationMode ? 'Sample data' : 'Load sample data'}
               </button>
             )}
 
-            <a
-              href="/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="button small"
-              style={{ width: '28px', padding: 0 }}
-              aria-label="Open the public website in a new tab"
-              title="Public website"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-                <polyline points="15 3 21 3 21 9"></polyline>
-                <line x1="10" y1="14" x2="21" y2="3"></line>
-              </svg>
-            </a>
           </div>
         </header>
 
@@ -3286,7 +2215,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
                     ×
                   </button>
                   <h4 style={{ margin: '0 0 10px', color: 'var(--aqua)', fontSize: '14px', fontFamily: 'inherit' }}>
-                    🔄 {syncingName} Sync Operations Audit Log
+                    {syncingName} sync log
                   </h4>
                   <div style={{ display: 'grid', gap: '4px', maxHeight: '180px', overflowY: 'auto' }}>
                     {syncLogsResult.map((log, idx) => (
@@ -3354,7 +2283,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
                       {isExpanded && (
                         <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid var(--line)', display: 'grid', gap: '10px' }}>
                           <h4 style={{ margin: '0 0 4px', fontSize: '12.5px', fontWeight: '850', color: 'var(--charcoal)', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            🛡️ Secure Credentials configuration
+                            Credentials
                           </h4>
                           
                           {item.name === 'OfficeRnD' && (
@@ -3416,17 +2345,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
                                   </div>
                                 </div>
                               </div>
-                              
-                              {/* Background Sync Enable */}
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
-                                <input type="checkbox" defaultChecked id="rnd-bg-sync" style={{ cursor: 'pointer' }} />
-                                <label htmlFor="rnd-bg-sync" style={{ fontSize: '11.5px', fontWeight: '750', cursor: 'pointer' }}>Enable background sync cron triggers (Hourly)</label>
-                              </div>
-
-                              <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                📈 Sync Performance Index: <span style={{ color: 'var(--green-dark)', fontWeight: '800' }}>100% success rate</span> (Last 30 days)
-                              </div>
-                            </div>
+                                                          </div>
                           )}
 
                           {item.name === 'Nexudus' && (
@@ -3603,13 +2522,13 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
 
                           {item.name === 'Google Calendar sync' && (
                             <div style={{ fontSize: '12px', color: 'var(--muted)', background: '#fff', padding: '10px', borderRadius: '6px', border: '1px solid var(--line)' }}>
-                              📅 Calendar sync is not built in this release. Tours stay in SellSpace and are not written to any calendar.
+                              Calendar sync is not built in this release. Tours stay in SellSpace and are not written to any calendar.
                             </div>
                           )}
 
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
                             <span style={{ fontSize: '10px', color: 'var(--muted)' }}>
-                              🛡️ Secrets are sent to the server and stored in the workspace vault. They are not kept in this browser.
+                              Secrets are sent to the server and stored in the workspace vault. They are not kept in this browser.
                             </span>
                             <button 
                               type="button"
@@ -3848,8 +2767,8 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
           <div style={{ display: 'flex', gap: '14px', fontWeight: 500 }}>
             <button type="button" onClick={() => setLegalModal('security')} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--c-text-2)', fontSize: '12px', fontWeight: 500 }}>Security</button>
             <button type="button" onClick={() => setLegalModal('privacy')} style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--c-text-2)', fontSize: '12px', fontWeight: 500 }}>Privacy</button>
-            <a href="/community" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--c-text-2)', textDecoration: 'none' }}>Community &amp; Cloud</a>
-            {operationsContact && <a href={`mailto:${operationsContact}`} style={{ color: 'var(--c-text-2)', textDecoration: 'none' }}>Implementation Support</a>}
+            <a href={sourceRepositoryUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--c-text-2)', textDecoration: 'none' }}>Source code</a>
+            {operationsContact && <a href={`mailto:${operationsContact}`} style={{ color: 'var(--c-text-2)', textDecoration: 'none' }}>Support</a>}
           </div>
         </footer>
       </main>
@@ -4339,7 +3258,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
         />
       )}
 
-      {/* ✍️ Prospect Digital Signature Contract Drawer overlay */}
+      {/* Prospect Digital Signature Contract Drawer overlay */}
       {isSignatureDrawerOpen && signatureLeadId && (() => {
         const lead = leads.find(l => l.id === signatureLeadId)
         const prop = proposals.find(p => p.leadId === signatureLeadId && p.status === 'Sent')
@@ -4371,15 +3290,13 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
 
               {celebrationState ? (
                 <div style={{ padding: '40px 24px', textAlign: 'center', display: 'grid', gap: '16px', background: '#fff' }}>
-                  <span style={{ fontSize: '64px' }}>🎉</span>
                   <h3 style={{ fontSize: '22px', fontWeight: '950', color: 'var(--green-dark)', margin: 0 }}>Signature recorded</h3>
                   <p style={{ fontSize: '14.5px', color: 'var(--muted)', margin: 0 }}>
-                    Congratulations! Your 12-month agreement is now active.
+                    The signed agreement is saved on this lead.
                   </p>
                   
                   {/* Kisi Access Provisioned notification panel */}
                   <div style={{ background: '#effaf4', border: '1px solid var(--green)', padding: '16px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '14px', textAlign: 'left', marginTop: '12px' }}>
-                    <span style={{ fontSize: '28px' }}>🔑</span>
                     <div>
                       <strong style={{ fontSize: '13.5px', color: 'var(--green-dark)', display: 'block' }}>No access credentials issued</strong>
                       <span style={{ fontSize: '12px', color: 'var(--muted)' }}>
@@ -4501,7 +3418,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
 
                     {/* Simulated Draw Signature Block */}
                     <div style={{ border: '1px solid var(--line)', borderRadius: '8px', height: '80px', background: '#fafafa', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <span style={{ fontSize: '12px', color: 'var(--muted)' }}>✍x Optional: Click and drag inside this box to draw your signature</span>
+                      <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Optional: click and drag inside this box to draw your signature</span>
                       <svg style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}>
                         {/* A beautiful pre-rendered signature line path showing up after typing */}
                         {signatureNameInput && (

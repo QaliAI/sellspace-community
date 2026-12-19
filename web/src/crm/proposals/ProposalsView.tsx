@@ -1,4 +1,3 @@
-import React from 'react'
 import type { Lead, InventoryUnit } from '../types'
 
 export interface ProposalsViewProps {
@@ -40,7 +39,7 @@ export function ProposalsView({
           <div style={{ display: 'grid', gap: '12px' }}>
             {/* Good Option */}
             <div style={{ border: '1px solid var(--line)', borderRadius: '8px', padding: '12px', background: '#f8fafc' }}>
-              <strong style={{ fontSize: '13px', display: 'block', marginBottom: '8px', color: 'var(--charcoal)' }}>🏷️ TIER 1: GOOD OPTION</strong>
+              <strong style={{ fontSize: '13px', display: 'block', marginBottom: '8px', color: 'var(--charcoal)' }}>Good</strong>
               <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '10px' }}>
                 <label style={{ fontSize: '12px', fontWeight: '800', display: 'grid', gap: '4px' }}>
                   Inventory Unit
@@ -67,7 +66,7 @@ export function ProposalsView({
 
             {/* Better Option */}
             <div style={{ border: '1.5px solid var(--aqua)', borderRadius: '8px', padding: '12px', background: '#effcfb' }}>
-              <strong style={{ fontSize: '13px', display: 'block', marginBottom: '8px', color: 'var(--aqua-dark)' }}>⭐ TIER 2: BETTER OPTION (RECOMMENDED)</strong>
+              <strong style={{ fontSize: '13px', display: 'block', marginBottom: '8px', color: 'var(--aqua-dark)' }}>Better (recommended)</strong>
               <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '10px' }}>
                 <label style={{ fontSize: '12px', fontWeight: '800', display: 'grid', gap: '4px' }}>
                   Inventory Unit
@@ -94,7 +93,7 @@ export function ProposalsView({
 
             {/* Best Option */}
             <div style={{ border: '1px solid var(--line)', borderRadius: '8px', padding: '12px', background: '#f8fafc' }}>
-              <strong style={{ fontSize: '13px', display: 'block', marginBottom: '8px', color: 'var(--charcoal)' }}>💎 TIER 3: BEST OPTION</strong>
+              <strong style={{ fontSize: '13px', display: 'block', marginBottom: '8px', color: 'var(--charcoal)' }}>Best</strong>
               <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '10px' }}>
                 <label style={{ fontSize: '12px', fontWeight: '800', display: 'grid', gap: '4px' }}>
                   Inventory Unit
@@ -163,7 +162,7 @@ export function ProposalsView({
 
           {/* Proposal Branding & Hero Media Uploader */}
           <div style={{ border: '1px solid var(--line)', borderRadius: '10px', padding: '14px', background: '#fafafa', display: 'grid', gap: '10px' }}>
-            <strong style={{ fontSize: '13px', color: 'var(--charcoal)', display: 'block' }}>🖼️ CUSTOM PROPOSAL MEDIA & WHITE-LABELING</strong>
+            <strong style={{ fontSize: '13px', color: 'var(--charcoal)', display: 'block' }}>Proposal branding and images</strong>
             
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <label style={{ fontSize: '11px', fontWeight: '800', display: 'grid', gap: '4px' }}>
