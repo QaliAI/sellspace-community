@@ -41,7 +41,7 @@ On GitHub, open the SellSpace Community repository and choose **Fork** (or **Use
    Never put the service_role key in a variable that starts with `VITE_`. Those are built into the page and visible to anyone.
 3. Deploy. Variables that start with `VITE_` are read at build time, so if you change one later, redeploy.
 
-Leave `VITE_SITE_URL` unset unless you want search engines to index the site. A private CRM normally should not be indexed.
+Every page asks search engines not to index it, and `robots.txt` disallows crawling: a CRM is private.
 
 ## 4. Connect sign-in to your address
 

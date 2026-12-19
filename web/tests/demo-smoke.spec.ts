@@ -18,7 +18,7 @@ test('operator can navigate across all 9 real CRM sections cleanly', async ({ pa
   await page.goto('/app')
 
   // 1. Today Dashboard
-  await expect(page.getByRole('heading', { name: 'SellSpace Minneapolis Northeast CRM' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'SellSpace Minneapolis Northeast', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: "Today's Command Center" }).first()).toBeVisible()
 
   // 2. Leads Inbox

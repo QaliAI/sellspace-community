@@ -2,7 +2,8 @@
   "private": true,
   "scripts": {
     "build": "cd web && npm run build",
-    "test:api": "node --test --test-concurrency=1 web/tests/webhookAuth.test.mjs && node --test --test-concurrency=1 web/tests/ingestionCredentials.test.mjs && node --test --test-concurrency=1 web/tests/honestIntegrations.test.mjs && node --test --test-concurrency=1 web/tests/enrichmentHonesty.test.mjs && node --test --test-concurrency=1 web/tests/ingestApi.test.mjs && node --test --test-concurrency=1 web/tests/leadImport.test.mjs && node --test --test-concurrency=1 web/tests/importIntelligence.test.mjs && node --test --test-concurrency=1 web/tests/apiDeployability.test.mjs && node --test --test-concurrency=1 web/tests/inquiryOutcome.test.mjs && node --test --test-concurrency=1 web/tests/inquiryChannels.test.mjs && node --test --test-concurrency=1 web/tests/auditRedirect.test.mjs && node --test --test-concurrency=1 web/tests/schemaCoverage.test.mjs && node --test --test-concurrency=1 web/tests/crmMetrics.test.mjs && node --test --test-concurrency=1 web/tests/persistenceMapping.test.mjs && node --test --test-concurrency=1 web/tests/integrationStates.test.mjs && node --test --test-concurrency=1 web/tests/importLocation.test.mjs && node --test --test-concurrency=1 web/tests/devServer.test.mjs && node --test --test-concurrency=1 web/tests/team.test.mjs && node --test --test-concurrency=1 web/tests/workspaceInvite.test.mjs && node --test --test-concurrency=1 web/tests/leadExport.test.mjs && node --test --test-concurrency=1 web/tests/stagePreview.test.mjs && node --test --test-concurrency=1 web/tests/uploadApi.test.mjs",
+    "test:api": "node scripts/run-tests.mjs",
+    "test:build": "node scripts/run-tests.mjs --dist",
     "test:rls": "node --test --test-concurrency=1 web/tests/rls.db.test.mjs",
     "dev:api": "node --env-file-if-exists=.env server/dev-server.js",
     "local:supabase": "node scripts/local-supabase/start.mjs",

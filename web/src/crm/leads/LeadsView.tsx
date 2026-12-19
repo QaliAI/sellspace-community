@@ -795,7 +795,7 @@ export function LeadsView({
                     {/* Stripe checkout section */}
                     <div style={{ background: '#fff', border: '1px solid var(--line)', padding: '12px', borderRadius: '8px', display: 'grid', gap: '8px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <strong style={{ fontSize: '12px', color: 'var(--charcoal)' }}>💳 Security Deposit (Stripe)</strong>
+                        <strong style={{ fontSize: '12px', color: 'var(--charcoal)' }}>Security deposit (Stripe)</strong>
                         <span style={{ fontSize: '9px', padding: '2px 6px', background: 'rgba(54, 162, 235, 0.1)', color: 'rgb(54, 162, 235)', borderRadius: '4px', fontWeight: '800' }}>STRIPE</span>
                       </div>
                       
@@ -1198,7 +1198,7 @@ export function LeadsView({
 
                     {/* Dog waiver waiver */}
                     <label style={{ display: 'grid', gap: '4px', fontSize: '11.5px', fontWeight: '800' }}>
-                      🐶 Pet Waiver Status
+                      Pet waiver
                       <select
                         value={String(lead.petWaiverStatus || '')}
                         onChange={(e) => {
@@ -1216,7 +1216,7 @@ export function LeadsView({
 
                     {/* Dietary RSVP */}
                     <label style={{ display: 'grid', gap: '4px', fontSize: '11.5px', fontWeight: '800' }}>
-                      🥦 Dietary RSVP
+                      Dietary needs
                       <select
                         value={String(lead.dietaryRestrictions || '')}
                         onChange={(e) => {
@@ -1235,7 +1235,7 @@ export function LeadsView({
 
                     {/* Parking Ticket code */}
                     <label style={{ display: 'grid', gap: '4px', fontSize: '11.5px', fontWeight: '800' }}>
-                      🚗 Parking Validation
+                      Parking
                       <input
                         type="text"
                         value={String(lead.parkingValidationCode || '')}
@@ -1253,7 +1253,7 @@ export function LeadsView({
                   {/* Secondary Assistant Details */}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', borderTop: '1px dashed var(--line)', paddingTop: '10px', marginTop: '4px' }}>
                     <label style={{ display: 'grid', gap: '4px', fontSize: '11.5px', fontWeight: '800' }}>
-                      💼 Assistant Name
+                      Assistant name
                       <input
                         type="text"
                         value={String(lead.assistantName || '')}
@@ -1267,7 +1267,7 @@ export function LeadsView({
                     </label>
 
                     <label style={{ display: 'grid', gap: '4px', fontSize: '11.5px', fontWeight: '800' }}>
-                      📧 CC Billing / Ops Email
+                      Billing / ops email (CC)
                       <input
                         type="email"
                         value={String(lead.assistantEmail || '')}
@@ -1319,7 +1319,7 @@ export function LeadsView({
                                   className="button small secondary"
                                   style={{ minHeight: '34px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                                 >
-                                  🔗 Visit
+                                  Visit
                                 </a>
                               )}
                             </div>

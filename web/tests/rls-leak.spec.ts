@@ -9,8 +9,8 @@ test('security guard: unauthenticated /app is intercepted by the login shield', 
   await page.evaluate(() => window.localStorage.clear())
   await page.reload()
 
-  await expect(page.getByText('Operator Portal Sign In')).toBeVisible()
-  await expect(page.getByRole('button', { name: '🔑 Sign In to Console' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
 
   await expect(page.getByRole('heading', { name: 'SellSpace AI Onboarding Wizard' })).not.toBeVisible()
   await expect(page.getByRole('heading', { name: /CRM$/ })).not.toBeVisible()

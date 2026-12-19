@@ -91,7 +91,7 @@ test('Basic hygiene warnings and recommendations are correctly generated', () =>
   assert.ok(intel.hygiene.warnings.some(w => w.includes('No location interest column')));
   
   // Recommendations
-  assert.ok(intel.recommendations.some(r => r.title.includes('Clean duplicate-looking contacts')));
-  assert.ok(intel.recommendations.some(r => r.title.includes('Add location interest')));
-  assert.ok(intel.recommendations.some(r => r.title.includes('Review records with missing email')));
+  assert.ok(intel.recommendations.some(r => r.title.includes('Duplicate email addresses')));
+  assert.ok(intel.recommendations.some(r => r.title.includes('No location column')));
+  assert.ok(intel.recommendations.some(r => r.title.includes('Rows with no email address')));
 });

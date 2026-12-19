@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { operationsContact } from '../../funding'
+import { operationsContact, sourceRepositoryUrl } from '../../supportContact'
 import type { CustomField, IntegrationConnection, Location } from '../types'
 import { dashboardWidgetOptions } from '../dashboard/DashboardOverview'
 
@@ -210,8 +210,8 @@ export function SettingsPanel({
           description="Self-hosted open-source CRM for coworking operators. Your data stays in your Postgres database."
         >
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-            <a className="button small" href="/community" target="_blank" rel="noopener noreferrer">
-              Community Edition
+            <a className="button small" href={sourceRepositoryUrl} target="_blank" rel="noopener noreferrer">
+              Source code and docs
             </a>
             {operationsContact && <a className="button small" href={`mailto:${operationsContact}`}>Contact support</a>}
           </div>

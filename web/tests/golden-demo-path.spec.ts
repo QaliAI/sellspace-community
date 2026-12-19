@@ -38,14 +38,14 @@ test('operator can complete setup wizard, toggle demo mode, import CSV, and roll
   await page.getByRole('button', { name: 'Open Workspace' }).click()
 
   // 2. Active Workspace Dashboard
-  await expect(page.getByRole('heading', { name: 'Austin Innovation Hub CRM' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Austin Innovation Hub', exact: true })).toBeVisible()
 
   // 3. Toggle Demo Presentation Mode
-  await page.getByRole('button', { name: 'Enable Demo' }).click()
-  await expect(page.getByRole('button', { name: 'Demo Mode' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'SellSpace Austin Downtown CRM' })).toBeVisible()
+  await page.getByRole('button', { name: 'Load sample data' }).click()
+  await expect(page.getByRole('button', { name: 'Sample data', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'SellSpace Austin Downtown', exact: true })).toBeVisible()
 
-  // 4. CSV Import & Rollback Snapshot
+  // 4. CSV import, then undo it
   await page.getByRole('button', { name: 'Import & Migration' }).click()
   await expect(page.getByRole('heading', { name: 'CSV Import & Migration' })).toBeVisible()
 
@@ -54,14 +54,14 @@ test('operator can complete setup wizard, toggle demo mode, import CSV, and roll
   })
 
   await page.getByRole('button', { name: 'Load sample CSV' }).click()
-  await expect(page.getByText('Align Spreadsheet Columns to CRM Fields')).toBeVisible()
+  await expect(page.getByText('Match your columns to SellSpace fields')).toBeVisible()
 
-  await page.getByRole('button', { name: /Generate Staged Import Preview/ }).click()
+  await page.getByRole('button', { name: 'Preview import' }).click()
   await expect(page.getByText('Staged Records Validation Preview')).toBeVisible()
 
   await page.getByRole('button', { name: /Final CRM Import/ }).click()
   await expect(page.getByRole('heading', { name: 'Import Complete' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Revert Snapshot' }).first().click()
-  await expect(page.getByText(/Restored \d+ leads and \d+ tours\. Rollback complete/)).toBeVisible()
+  await page.getByRole('button', { name: 'Undo import' }).first().click()
+  await expect(page.getByText(/Restored \d+ leads and \d+ tours\./)).toBeVisible()
 })

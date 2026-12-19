@@ -11,7 +11,7 @@ Every table the `api/` and `server/` code reads or writes. `web/tests/schemaCove
 | `workspaces`, `workspace_members`, `locations`, `inventory`, `leads`, `tours`, `tasks`, `proposals`, `operator_vault` | CRM, auth, sync, vault, import | `web/supabase_schema.sql` |
 | `ingestion_credentials` | lead intake authentication | `20261019120000_ingestion_credentials.sql` |
 | `ingestion_events` | intake idempotency and rate limit | `20261019120000_ingestion_credentials.sql` |
-| `marketing_inquiries` | the audit and inquiry forms (the database channel) | `20261019120000_ingestion_credentials.sql` |
+| `marketing_inquiries` | website inquiries posted to `/api/webhooks/leads?type=inquiry` (the database channel) | `20261019120000_ingestion_credentials.sql` |
 | `import_batches` | CSV import staging and rollback | `20261019130000_import_batches.sql` |
 | `workspace_invitations` | team invitations (server-only) | `20261117120000_workspace_invitations.sql` |
 | `team_accept_invite`, `team_update_member` | transactional invite acceptance and membership changes (server-only) | `20261202150000_atomic_team_changes.sql` |
@@ -37,7 +37,7 @@ All migrations are safe to re-run in filename order. The local RLS suite checks 
 | Missing | Effect |
 | --- | --- |
 | `ingestion_credentials` / `ingestion_events` | Lead intake refuses every credential. It does not fall back to prefix keys. |
-| `marketing_inquiries` | The database channel never succeeds; the form reports that nothing was saved. |
+| `marketing_inquiries` | The database channel never succeeds; the endpoint reports that nothing was saved. |
 | `import_batches` | CSV import staging fails with a server error. |
 | `workspace_invitations` | Inviting and accepting return a server error. Everything else works. |
 | `team_accept_invite` or `team_update_member` | Accepting invitations and changing existing memberships require the corresponding function. |

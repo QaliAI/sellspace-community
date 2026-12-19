@@ -79,5 +79,5 @@ test('Multi-tenancy isolation: UI scopes data and API calls strictly by active w
   expect(requestedWorkspaceIds).toContain('tenant-b');
   
   // Verify that the page header or core elements loaded successfully scoped to the session
-  await expect(page.getByRole('heading', { name: 'SellSpace Minneapolis Northeast CRM' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'SellSpace Minneapolis Northeast', exact: true })).toBeVisible();
 });

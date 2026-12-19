@@ -67,10 +67,10 @@ npm run dev:local --prefix web
 
 Open `http://127.0.0.1:5174/app` to create your workspace, or `http://127.0.0.1:5174/demo` for the synthetic sample console.
 
-- `/` — Marketing overview
-- `/app` — Coworking CRM workspace
-- `/demo` — Labelled sample console
-- `/community` — Community Edition & managed services overview
+- `/app` — your workspace (sign in or create one)
+- `/demo` — a labelled sample workspace with synthetic data, no account needed
+
+Any other address opens `/app`.
 
 ---
 
