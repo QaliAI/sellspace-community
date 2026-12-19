@@ -1,3 +1,4 @@
+import { ProposalDownload } from '../proposals/ProposalDownload'
 import React, { useEffect, useMemo, useState } from 'react'
 import type { CrmTask, Lead, Location, Tour, ProposalQuote, InventoryUnit, CustomField } from '../types'
 import { pipelineStages } from '../constants'
@@ -26,6 +27,7 @@ import {
 } from '../metrics'
 
 export interface LeadsViewProps {
+  brandName: string;
   isSample: boolean;
   leads: Lead[];
   setLeads: React.Dispatch<React.SetStateAction<Lead[]>>;
@@ -130,6 +132,7 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export function LeadsView({
+  brandName,
   isSample,
   leads,
   setLeads,
@@ -201,6 +204,10 @@ export function LeadsView({
       ),
     [leads, query, stageFilter, sourceFilter, interestFilter, sort, locations],
   )
+  const [page, setPage] = useState(0)
+  const lastPage = Math.max(0, Math.ceil(visibleLeads.length / 75) - 1)
+  const pageIndex = Math.min(page, lastPage)
+  useEffect(() => { setPage(0) }, [query, stageFilter, sourceFilter, interestFilter, sort])
   const clearFilters = () => {
     setQuery('')
     setStageFilter('all')
@@ -353,6 +360,11 @@ export function LeadsView({
           >
             Export CSV ({visibleLeads.length})
           </button>
+          {lastPage > 0 && <nav aria-label="Lead pages" style={{display:'flex',gap:8,alignItems:'center'}}>
+            <button className="button" disabled={!pageIndex} onClick={() => setPage(pageIndex - 1)}>Previous</button>
+            {pageIndex + 1} / {lastPage + 1}
+            <button className="button" disabled={pageIndex === lastPage} onClick={() => setPage(pageIndex + 1)}>Next</button>
+          </nav>}
         </div>
 
         <div className="crm-panel">
@@ -382,7 +394,7 @@ export function LeadsView({
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleLeads.map(lead => {
+                  {visibleLeads.slice(pageIndex * 75, pageIndex * 75 + 75).map(lead => {
                     const selected = selectedLeadId === lead.id
                     const value = leadMonthlyValue(lead)
                     const next = nextActionForLead(lead, tasks, tours, today)
@@ -1115,6 +1127,7 @@ export function LeadsView({
                                 {prop.validUntil ? 'Valid until ' + prop.validUntil : 'No expiry set'} &bull; {prop.details}
                               </div>
 
+                              <ProposalDownload {...{brandName, inventory}} quote={prop} name={lead.name} />
                               {prop.status === 'Draft' && (
                                 <button type="button" className="button small" onClick={() => handleUpdateProposalStatus(prop.id, 'Sent')}>
                                   Mark as sent externally

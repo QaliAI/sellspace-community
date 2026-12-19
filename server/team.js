@@ -3,11 +3,11 @@
 // Served from api/vault.js (?action=team) because Vercel Hobby allows 12
 // functions; vercel.json rewrites /api/team there.
 //
-// Roles: owner, admin, operator.
+// Roles: owner, admin, operator, viewer.
 //   - Any member can see who is on the team.
 //   - Owners and admins invite; only owners can invite or promote an admin
 //     or owner, change roles, or remove an admin or owner.
-//   - Admins can remove operators. Nobody can remove or demote the last owner.
+//   - Admins can remove operators and viewers. Nobody can remove or demote the last owner.
 // Invitation tokens are random, shown once, stored as SHA-256 hashes, expire
 // after 7 days and are single-use. Accepting requires the signed-in user's
 // email to match the invited address.
@@ -16,7 +16,7 @@ const crypto = require('crypto');
 const auth = require('./auth');
 const { readLimitedBody } = require('./httpBody');
 
-const ROLES = ['owner', 'admin', 'operator'];
+const ROLES = ['owner', 'admin', 'operator', 'viewer'];
 const INVITE_TTL_DAYS = 7;
 const MAX_PENDING_INVITES = 50;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -92,8 +92,8 @@ async function handleInvite(request, response, fields) {
   const email = normalizeEmail(fields.email);
   if (!EMAIL_PATTERN.test(email) || email.length > 254) throw fail(400, 'Enter a valid email address.');
   const role = String(fields.role || 'operator');
-  if (!ROLES.includes(role)) throw fail(400, 'Role must be owner, admin or operator.');
-  if (role !== 'operator' && membership.role !== 'owner') throw fail(403, 'Only an owner can invite an admin or owner.');
+  if (!ROLES.includes(role)) throw fail(400, 'Role must be owner, admin, operator or viewer.');
+  if (!['operator', 'viewer'].includes(role) && membership.role !== 'owner') throw fail(403, 'Only an owner can invite an admin or owner.');
 
   const members = await loadMembers(admin, workspaceId);
   if (members.some(member => normalizeEmail(member.email) === email)) {
@@ -182,7 +182,7 @@ async function handleMembershipChange(request, response, fields) {
   const role = changeRole ? String(fields.role || '') : null;
   if (!workspaceId) throw fail(400, 'workspaceId is required.');
   if (!userId) throw fail(400, 'userId is required.');
-  if (changeRole && !ROLES.includes(role)) throw fail(400, 'Role must be owner, admin or operator.');
+  if (changeRole && !ROLES.includes(role)) throw fail(400, 'Role must be owner, admin, operator or viewer.');
 
   await teamRpc(admin, 'team_update_member', {
     p_workspace_id: workspaceId,

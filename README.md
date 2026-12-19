@@ -10,11 +10,21 @@ Run SellSpace locally or self-host it on your own infrastructure under the **Apa
 
 ![SellSpace daily dashboard with sample inquiries, follow-ups and tours](docs/release/screenshots/after-desktop-dashboard.jpg)
 
-### Upgrading to 0.2.1
+[Deploy your copy on Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FQaliAI%2Fsellspace-community&env=VITE_SUPABASE_URL,VITE_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,APP_URL&envLink=https%3A%2F%2Fgithub.com%2FQaliAI%2Fsellspace-community%2Fblob%2Fmain%2Fdocs%2FINSTALL.md)
 
-Back up your database and run [the record revision migration](web/supabase/migrations/20261219010000_record_revisions.sql) before deploying the new client. Set the server-only vault key described in [the install guide](docs/INSTALL.md) before saving integration settings. Refresh all staff sessions after upgrading.
+The button opens the Vercel setup form. Prepare your Supabase project with [the installation guide](docs/INSTALL.md) first. Choose **Start walkthrough** in the demo for a guided tour without an account.
+
+### Upgrading to 0.3.0
+
+Back up your database. If upgrading from 0.2.0, apply [record revisions](web/supabase/migrations/20261219010000_record_revisions.sql) first. All 0.2.x installations must apply [workspace writes and access controls](web/supabase/migrations/20261219020000_workspace_writes.sql) before deploying the client and API together. Set the server-only vault key described in [the install guide](docs/INSTALL.md) before saving integration settings. Refresh all staff sessions after upgrading.
 
 Review prices from previous space imports and compare older automatic proposal entries with your correspondence. The upgrade leaves historical quotes and activity untouched.
+
+## New in 0.3.0
+
+- Review and add OfficeRnD or Nexudus spaces. Confirm pricing and occupancy before saving. Deskworks needs a compatible feed. Kisi can verify place access.
+- Invite a read-only viewer. Related CRM edits, imports and website intake use database transactions.
+- Run scheduled backups and restore drills on your own infrastructure. See [backup and restore](docs/INSTALL.md#backup-and-restore).
 
 ## Why SellSpace Community?
 
@@ -23,10 +33,10 @@ Generic CRMs make coworking operators fight contact tables that do not understan
 - **Today's Command Center** — unanswered inquiries, overdue follow-ups, upcoming tours, task queue, projected vs. won recurring revenue, and lead source performance.
 - **Coworking Lead Desk** — searchable, filterable lead records with coworking qualification fields (product interest, required capacity, preferred location, move-in date, budget, contract term, source, broker/referrer, owner), tasks, notes, activity history, reply templates, and filtered CSV export.
 - **Two sales pipelines** — memberships (drag-and-drop board, core 7-stage view expandable to all 13 stages, weighted MRR forecast) and meeting rooms & events (quote to booking, one-off values kept out of MRR). Lost reasons on every deal.
-- **Tours & Multi-Tier Proposals** — schedule in-person or virtual tours, log objections and spaces shown, and build Good / Better / Best suite quotes.
+- **Tours & Multi-Tier Proposals** — schedule in-person or virtual tours, log objections and spaces shown, subscribe to tour times by URL, and export multi-tier quotes as PDFs.
 - **Spaces Inventory** — manage sellable private offices, dedicated desks, meeting rooms, event spaces, and virtual offices with real availability and occupancy tracking.
-- **Multi-Tenant Security & Team Access** — Postgres row-level security (RLS) tested against a real database, plus atomic workspace invitations, roles (`owner`, `admin`, `operator`), and workspace switching.
-- **CSV Migration & Website Lead Intake** — import from OfficeRnD, HubSpot, Pipedrive, or any spreadsheet with column mapping and rollback snapshots, plus hashed, revocable workspace webhook credentials (`POST /api/webhooks/leads`).
+- **Multi-Tenant Security & Team Access** — Postgres row-level security (RLS) tested against a real database, plus atomic workspace invitations, roles (`owner`, `admin`, `operator`, `viewer`), and workspace switching.
+- **CSV Migration & Website Lead Intake** — import from OfficeRnD, HubSpot, Pipedrive, or any spreadsheet with column mapping and batch undo, plus hashed, revocable workspace webhook credentials (`POST /api/webhooks/leads`).
 - **Interactive Demo** — explore `/demo` immediately with synthetic sample data (nothing saved to a database).
 
 ### What Is Intentionally Not in Community Edition

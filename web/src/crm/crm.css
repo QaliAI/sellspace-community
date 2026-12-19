@@ -1889,3 +1889,7 @@
   color: var(--c-text);
   font-weight: 600;
 }
+
+.crm-demo-banner { flex-wrap: wrap; }
+.crm-demo-banner .crm-guide { width:100%; order:3; display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; align-items:center; text-align:left; padding:8px 0; white-space:normal; }
+.crm-guide p { margin:4px 0; font-weight:400; max-width:70ch; }

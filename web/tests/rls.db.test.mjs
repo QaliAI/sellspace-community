@@ -358,3 +358,49 @@ test('persistence: mapped CRM records save and reload through RLS as a member', 
     assert.equal(forged[0].workspace_id, WS_A)
   })
 })
+
+test('viewer can read but cannot save directly or through the transaction', { skip }, async () => {
+  await client.query("UPDATE workspace_members SET role='viewer' WHERE user_id=$1", [USER_A_VIEWER])
+  try {
+    await asUser(USER_A_VIEWER, async () => {
+      assert.ok((await client.query('SELECT id FROM leads')).rowCount)
+      assert.equal((await client.query("UPDATE leads SET name='changed'")).rowCount, 0)
+      assert.equal((await client.query('DELETE FROM tasks')).rowCount, 0)
+      assert.equal(await refused("INSERT INTO leads(id,workspace_id,name) VALUES ('deny',$1,'deny')", [WS_A]), true)
+      const denied = await refused("SELECT save_workspace_changes($1,'{}')", [WS_A])
+      assert.equal(denied === true || denied.code === '42501', true)
+    })
+  } finally {
+    await client.query("UPDATE workspace_members SET role='operator' WHERE user_id=$1", [USER_A_VIEWER])
+  }
+})
+
+test('a conflict rolls back earlier writes, then a corrected batch commits together', { skip }, async () => {
+  await asUser(USER_A, async () => {
+    const changes = {
+      leads: [{row:{id:'atomic-lead', workspace_id: WS_A, name:'Batch'}}],
+      tasks: [{row:{id:'task-a', workspace_id: WS_A, title:'Updated'}, expected: -1}],
+    }
+    const sql = 'SELECT save_workspace_changes($1,$2)'
+    assert.equal((await refused(sql,[WS_A, changes])).code, 'PT409')
+    assert.equal((await client.query("SELECT * FROM leads WHERE id='atomic-lead'")).rowCount,0)
+    changes.tasks[0].expected = (await client.query("SELECT revision FROM tasks WHERE id='task-a'")).rows[0].revision
+    await client.query(sql,[WS_A,changes])
+    assert.equal((await client.query("SELECT title FROM tasks WHERE id='task-a'")).rows[0].title,'Updated')
+    assert.equal((await client.query("SELECT * FROM leads WHERE id='atomic-lead'")).rowCount,1)
+  })
+})
+
+test('service intake atomically de-duplicates events and writes an audit record', {skip}, async () => {
+  await client.query('BEGIN')
+  try {
+    await client.query('SET LOCAL ROLE service_role')
+    const {rows} = await client.query("INSERT INTO ingestion_credentials(workspace_id,name,token_prefix,token_hash) VALUES ($1,'test','test','test') RETURNING id",[WS_A])
+    for (const id of ['intake-one','intake-two']) {
+      const result = await client.query("SELECT accept_lead_webhook($1,'once',$2) AS saved",[rows[0].id,{workspace_id:WS_A,id,name:'Example',locationId:'loc-a'}])
+      assert.equal(result.rows[0].saved,'intake-one')
+    }
+    assert.equal((await client.query("SELECT id FROM audit_logs WHERE details LIKE '%intake-one%'")).rowCount,1)
+    assert.equal((await client.query("SELECT id FROM leads WHERE id LIKE 'intake-%'")).rowCount,1)
+  } finally { await client.query('ROLLBACK') }
+})

@@ -47,7 +47,7 @@ module.exports = async function handler(request, response) {
 
       const { data: vault, error } = await admin
         .from('operator_vault')
-        .select('officernd_client_id,nexudus_client_id,kisi_api_key,twilio_auth_token,stripe_secret_key,deskworks_api_key')
+        .select('officernd_client_id,nexudus_client_secret,kisi_api_key,twilio_auth_token,stripe_secret_key,deskworks_api_key')
         .eq('workspace_id', workspaceId)
         .maybeSingle();
 
@@ -59,7 +59,7 @@ module.exports = async function handler(request, response) {
         status: 'success',
         connections: {
           officerndConnected: !!(vault?.officernd_client_id),
-          nexudusConnected: !!(vault?.nexudus_client_id),
+          nexudusConnected: !!(vault?.nexudus_client_secret),
           kisiConnected: !!(vault?.kisi_api_key),
           twilioConnected: !!(vault?.twilio_auth_token),
           stripeConnected: !!(vault?.stripe_secret_key),

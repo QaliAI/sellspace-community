@@ -7,7 +7,28 @@ on:
       - main
       - 'release/community-edition-*'
 
+permissions:
+  contents: read
+
 jobs:
+  static-review:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:javascript-typescript
   verify:
     runs-on: ubuntu-24.04
     services:
@@ -23,10 +44,10 @@ jobs:
         ports:
           - 5432
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -48,6 +69,7 @@ jobs:
           npm ci
           npm ci --prefix web
           npm run test:api
+          node scripts/benchmark.mjs 50000
           npm run lint --prefix web
           npm run build --prefix web
           npm run test:build
@@ -116,3 +138,13 @@ jobs:
           wait_for "$LIVE_E2E_BASE_URL/app" "${pids[2]}"
           wait_for "$LIVE_E2E_BASE_URL/api/automations" "${pids[1]}" "${pids[2]}"
           npm run test:e2e --prefix web -- golden-live.spec.ts --workers=1
+          export SELLSPACE_PG_CONTAINER=sellspace-local-db
+          export SELLSPACE_BACKUP_DIR="$RUNNER_TEMP/backup"
+          export SELLSPACE_RESTORE_DB=sellspace_restore_ci
+          node scripts/backup.mjs
+          node scripts/backup.mjs restore "$SELLSPACE_BACKUP_DIR"/*.dump
+          sql='SELECT count(*) FROM public.leads'
+          source_count=$(docker exec sellspace-local-db psql -U postgres -d postgres -Atc "$sql")
+          restored_count=$(docker exec sellspace-local-db psql -U postgres -d "$SELLSPACE_RESTORE_DB" -Atc "$sql")
+          test "$source_count" -gt 0
+          test "$source_count" = "$restored_count"

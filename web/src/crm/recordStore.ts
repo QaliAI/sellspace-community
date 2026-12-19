@@ -47,8 +47,8 @@ export async function loadWorkspace(client: SupabaseClient, workspace: string) {
   return Object.fromEntries(entries) as Loaded
 }
 
-// Serialize table changes so dependencies (location, lead, then tour) are saved in order.
-// A failed write stays at the front of the queue. Retry uses the same IDs and versions.
+// React runs related effects together. Drain their latest snapshots in one
+// transaction per render, retaining in-flight edits until the RPC commits.
 export function createWriter(client: SupabaseClient, workspace: string, loaded: Loaded,
   report: (message: string | null) => void) {
   const versions = new Map<Table, Map<unknown, Version>>()
@@ -57,45 +57,44 @@ export function createWriter(client: SupabaseClient, workspace: string, loaded: 
   let failed = false
 
   async function flush() {
-    if (running || failed) return
+    if (running || failed || !pending.size) return
     running = true
-    let current = ''
     try {
       while (pending.size) {
-        const [table, rows] = pending.entries().next().value!
-        current = table
-        const known = versions.get(table)!
-        const fresh = rows.filter(row => !known.has(row.id))
-        for (let offset = 0; offset < fresh.length; offset += 100) {
-          const batch = fresh.slice(offset, offset + 100)
-          const { data, error } = await client.from(table).insert(batch).select('id,revision')
-          if (error || data?.length !== batch.length) throw new Error('Could not insert records.')
-          for (const row of batch) {
-            const saved = data.find(item => item.id === row.id)!
-            known.set(row.id, { revision: saved.revision, snapshot: JSON.stringify(row) })
+        const batch = new Map(pending)
+        const changes: Partial<Record<Table, { row: Row, expected: number | null }[]>> = {}
+        const committed: (() => void)[] = []
+        for (const [table, rows] of batch) {
+          const known = versions.get(table)!
+          for (const row of rows) {
+            const previous = known.get(row.id)
+            const snapshot = JSON.stringify(row)
+            if (previous?.snapshot === snapshot) continue
+            const items = changes[table] ??= []
+            items.push({ row, expected: previous?.revision ?? null })
+            committed.push(() => known.set(row.id, { revision: (previous?.revision ?? -1) + 1, snapshot }))
           }
         }
-        for (const row of rows) {
-          const previous = known.get(row.id)!
-          const snapshot = JSON.stringify(row)
-          if (snapshot === previous.snapshot) continue
-          const { data, error } = await client.from(table).update(row)
-            .eq('workspace_id', workspace).eq('id', row.id).eq('revision', previous.revision)
-            .select('revision').maybeSingle()
-          if (error) throw new Error('Could not update record.')
-          if (!data) {
+        if (committed.length) {
+          const { data, error } = await client.rpc('save_workspace_changes', {
+            p_workspace_id: workspace, p_changes: changes,
+          })
+          if (error?.code === 'PT409' || error?.code === '23505') {
             failed = true
-            report('Another operator changed or removed a record in ' + table + '. Your changes are unsaved. Copy your edits before reloading.')
+            report('Another operator changed a record or a previous save already completed. Copy your edits before reloading.')
             return
           }
-          known.set(row.id, { revision: data.revision, snapshot })
+          if (error || !data || [...batch.keys()].some(key => changes[key] && data[key] !== changes[key]?.length)) {
+            throw new Error('Unconfirmed workspace save')
+          }
+          committed.forEach(commit => commit())
         }
-        if (pending.get(table) === rows) pending.delete(table)
+        for (const [table, rows] of batch) if (pending.get(table) === rows) pending.delete(table)
       }
       report(null)
     } catch {
       failed = true
-      report('Changes to ' + current + ' were not saved. Check your connection and retry before leaving.')
+      report('Changes were not saved. Check your connection and retry before leaving.')
     } finally {
       running = false
     }
@@ -106,16 +105,14 @@ export function createWriter(client: SupabaseClient, workspace: string, loaded: 
     retry() { failed = false; void flush() },
     save(table: Table, rows: Row[]) {
       if (!versions.has(table)) {
-        // First render is the normalized view of the data just read.
         const ids = new Map(loaded[table].map(row => [row.id, row.revision]))
         versions.set(table, new Map(rows.filter(row => ids.has(row.id)).map(row => [
           row.id, { revision: ids.get(row.id), snapshot: JSON.stringify(row) },
         ])))
-        return
+        if (rows.every(row => ids.has(row.id))) return
       }
-      if (!pending.has(table) && rows.every(row => versions.get(table)?.get(row.id)?.snapshot === JSON.stringify(row))) return
       pending.set(table, rows)
-      void flush()
+      queueMicrotask(flush)
     },
   }
 }

@@ -172,31 +172,14 @@ module.exports = async function handler(request, response) {
       ],
     };
 
-    const { error: insertError } = await admin.from('leads').insert(leadRecord);
-    if (insertError) {
-      throw new Error('Lead insert failed');
+    const {data: savedId,error: insertError} = await admin.rpc('accept_lead_webhook', {
+      p_credential: credential.id, p_key: idempotencyKey || null, p_lead: leadRecord,
+    });
+    if (insertError || !savedId) throw new Error('Lead insert failed');
+    if (savedId !== leadId) {
+      response.status(200).json({status:'success',persisted:true,replayed:true,lead:{id:savedId}});
+      return;
     }
-
-    await admin.from('ingestion_events').insert({
-      credential_id: credential.id,
-      workspace_id: credential.workspace_id,
-      idempotency_key: idempotencyKey || null,
-      lead_id: leadId,
-      status_code: 201,
-      created_at: new Date().toISOString(),
-    });
-    await admin
-      .from('ingestion_credentials')
-      .update({ last_used_at: new Date().toISOString() })
-      .eq('id', credential.id);
-    await admin.from('audit_logs').insert({
-      id: `audit-${crypto.randomUUID()}`,
-      workspace_id: credential.workspace_id,
-      timestamp: new Date().toISOString(),
-      action: 'Lead ingested',
-      details: `Lead ${leadId} accepted by credential ${credential.token_prefix}.`,
-      locationId,
-    });
 
     response.status(201).json({
       status: 'success',

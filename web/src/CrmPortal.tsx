@@ -1,3 +1,6 @@
+import { CalendarSubscription } from './crm/tours/CalendarSubscription'
+import { Walkthrough } from './crm/Walkthrough'
+import { ViewerWorkspace } from './crm/team/ViewerWorkspace'
 import { createWriter, loadWorkspace } from './crm/recordStore'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { supabase } from './supabaseClient'
@@ -59,7 +62,7 @@ import BrandLogo from './brand/BrandLogo'
 import './crm/crm.css'
 import { auditLogFromDb, automationFromDb, inventoryFromDb, leadFromDb, taskFromDb, toDbRows, tourFromDb } from './crm/persistence'
 import type { PersistedTable } from './crm/persistence'
-import { INTEGRATIONS, INTEGRATION_STATES, integrationState, stateMeta } from './crm/integrations'
+import { IntegrationsPanel } from './crm/components/IntegrationsPanel'
 import { TeamView } from './crm/team/TeamView'
 import { acceptInvite, getPendingInvite, listMyWorkspaces, rememberWorkspace, signOutEverywhereLocal } from './crm/team/teamSession'
 import type { WorkspaceChoice } from './crm/team/teamSession'
@@ -101,6 +104,7 @@ export default function CrmPortal() {
   })
 
   const writer = useRef<ReturnType<typeof createWriter> | null>(null)
+  const [readOnly, setReadOnly] = useState(false)
   const [isHydrated, setIsHydrated] = useState(false)
 
   // Local storage state keys
@@ -285,26 +289,6 @@ export default function CrmPortal() {
   // Zapier Outbound Integration state
   const [zapierWebhookUrl, setZapierWebhookUrl] = useState(() => workspaceStorage.getItem('crm_zapier_webhook_url') || '')
 
-  // Secure Integration Credentials states
-  const [officerndClientId, setOfficerndClientId] = useState('')
-  const [officerndClientSecret, setOfficerndClientSecret] = useState('')
-  const [nexudusClientId, setNexudusClientId] = useState('')
-  const [nexudusClientSecret, setNexudusClientSecret] = useState('')
-  const [kisiApiKey, setKisiApiKey] = useState('')
-  const [kisiPlaceId, setKisiPlaceId] = useState('')
-  const [twilioAccountSid, setTwilioAccountSid] = useState('')
-  const [twilioAuthToken, setTwilioAuthToken] = useState('')
-  const [twilioNumber, setTwilioNumber] = useState('')
-  const [stripeSecretKey, setStripeSecretKey] = useState('')
-  // Booleans from GET /api/vault saying which credentials are stored. Never secret values.
-  const [vaultConnections, setVaultConnections] = useState<Record<string, boolean> | null>(null)
-  const [deskworksApiKey, setDeskworksApiKey] = useState('')
-  const [deskworksHostDomain, setDeskworksHostDomain] = useState('')
-
-  // UI state for integrations configurations
-  const [activeConfigConnector, setActiveConfigConnector] = useState<string | null>(null)
-  const [showSecretMap, setShowSecretMap] = useState<Record<string, boolean>>({})
-
   // Reputation variables
   const [googleReviewLink, setGoogleReviewLink] = useState(() => 
     workspaceStorage.getItem('crm_google_review_link') || ''
@@ -439,15 +423,6 @@ export default function CrmPortal() {
 
 
 
-  // Webhook Simulator State
-  const [webhookStatus, setWebhookStatus] = useState<string | null>(null)
-
-  // Real Serverless Sync States
-  const [syncingName, setSyncingName] = useState<string | null>(null)
-  const [syncLogsResult, setSyncLogsResult] = useState<string[] | null>(null)
-  const [syncStatsResult, setSyncStatsResult] = useState<{ units: number; members: number; mrr: number } | null>(null)
-
-  const [integrationsSubTab, setIntegrationsSubTab] = useState<'config' | 'health'>('config')
   // Integration Overlay States: Stripe Checkouts & Twilio SMS outbound quick dispatchers
   const [stripePaymentLinks, setStripePaymentLinks] = useState<Record<string, string>>({})
   
@@ -576,9 +551,14 @@ export default function CrmPortal() {
         setInviteMessage('Finish saving before refreshing this workspace.')
         return
       }
+      const { data: membership } = await supabase.from('workspace_members').select('role')
+        .eq('workspace_id', activeWorkspaceId).single()
+      if (!membership) throw new Error('Workspace membership could not be confirmed. Sign in again.')
+      const viewer = !['owner','admin','operator'].includes(membership.role)
       const loaded = await loadWorkspace(supabase, activeWorkspaceId)
       if (request !== requestId.current || writer.current?.busy()) return
-      writer.current = createWriter(supabase, activeWorkspaceId, loaded, setSaveError)
+      setReadOnly(viewer)
+      writer.current = viewer ? null : createWriter(supabase, activeWorkspaceId, loaded, setSaveError)
       const locs = loaded.locations
       brandId.current = loaded.branding_settings[0]?.id ?? 'brand-' + activeWorkspaceId
 
@@ -714,30 +694,7 @@ export default function CrmPortal() {
     return () => { requestId.current = current + 1 }
   }, [hydrateCloudData])
 
-  // Retrieve secure integration statuses without leaking raw credentials to the browser console
-  useEffect(() => {
-    void (async () => {
-      if (isSandboxWorkspace(activeWorkspaceId, isDemoPresentationMode)) return
-      const headers = await getApiAuthHeaders()
-      fetch(`/api/vault?workspaceId=${activeWorkspaceId}`, { headers })
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.status === 'success' && data.connections) {
-          const conn = data.connections;
-          setVaultConnections(conn);
-          if (conn.officerndConnected) { setOfficerndClientId('••••••••'); setOfficerndClientSecret('••••••••'); }
-          if (conn.nexudusConnected) { setNexudusClientId('••••••••'); setNexudusClientSecret('••••••••'); }
-          if (conn.kisiConnected) { setKisiApiKey('••••••••'); setKisiPlaceId('••••••••'); }
-          if (conn.twilioConnected) { setTwilioAccountSid('••••••••'); setTwilioAuthToken('••••••••'); setTwilioNumber('••••••••'); }
-          if (conn.stripeConnected) { setStripeSecretKey('••••••••'); }
-          if (conn.deskworksConnected) { setDeskworksApiKey('••••••••'); setDeskworksHostDomain('••••••••'); }
-        }
-      })
-      .catch(err => console.warn('Failed to retrieve operator vault connection statuses:', err));
-    })()
-  }, [activeWorkspaceId, isDemoPresentationMode]);
-
-  const canWriteToCloud = Boolean(supabase) && isCloudActive && !isSandbox
+  const canWriteToCloud = Boolean(supabase) && isCloudActive && !isSandbox && !readOnly
   const saveRows = useCallback((table: PersistedTable, items: unknown[]) => {
     if (!canWriteToCloud) return
     const rows = toDbRows(table, items, activeWorkspaceId, { locationIds: locations.map(loc => loc.id) })
@@ -758,7 +715,7 @@ export default function CrmPortal() {
   // Effect to persist changes
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_locations', JSON.stringify(locations))
+    if (!isCloudActive) workspaceStorage.setItem('crm_locations', JSON.stringify(locations))
     if (canWriteToCloud) {
       const dbLocations = locations.map(l => {
         let capVal = null;
@@ -791,29 +748,29 @@ export default function CrmPortal() {
       });
       writer.current?.save('locations', dbLocations)
     }
-  }, [locations, activeWorkspaceId, isHydrated, canWriteToCloud])
+  }, [locations, activeWorkspaceId, isHydrated, canWriteToCloud, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_inventory', JSON.stringify(inventory))
+    if (!isCloudActive) workspaceStorage.setItem('crm_inventory', JSON.stringify(inventory))
     void saveRows('inventory', inventory);
-  }, [inventory, activeWorkspaceId, isHydrated, saveRows])
+  }, [inventory, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_leads', JSON.stringify(leads))
+    if (!isCloudActive) workspaceStorage.setItem('crm_leads', JSON.stringify(leads))
     void saveRows('leads', leads);
-  }, [leads, activeWorkspaceId, isHydrated, saveRows])
+  }, [leads, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_tours', JSON.stringify(tours))
+    if (!isCloudActive) workspaceStorage.setItem('crm_tours', JSON.stringify(tours))
     void saveRows('tours', tours);
-  }, [tours, activeWorkspaceId, isHydrated, saveRows])
+  }, [tours, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_brokers', JSON.stringify(brokers))
+    if (!isCloudActive) workspaceStorage.setItem('crm_brokers', JSON.stringify(brokers))
     if (canWriteToCloud) {
       const dbBrokers = brokers.map(b => ({
         id: b.id,
@@ -830,23 +787,23 @@ export default function CrmPortal() {
       }));
       writer.current?.save('brokers', dbBrokers)
     }
-  }, [brokers, activeWorkspaceId, locations, isHydrated, canWriteToCloud])
+  }, [brokers, activeWorkspaceId, locations, isHydrated, canWriteToCloud, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_automations', JSON.stringify(automations))
+    if (!isCloudActive) workspaceStorage.setItem('crm_automations', JSON.stringify(automations))
     void saveRows('automations', automations);
-  }, [automations, activeWorkspaceId, isHydrated, saveRows])
+  }, [automations, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_audit_logs', JSON.stringify(auditLogs))
+    if (!isCloudActive) workspaceStorage.setItem('crm_audit_logs', JSON.stringify(auditLogs))
     void saveRows('audit_logs', auditLogs);
-  }, [auditLogs, activeWorkspaceId, isHydrated, saveRows])
+  }, [auditLogs, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_custom_fields', JSON.stringify(customFields))
+    if (!isCloudActive) workspaceStorage.setItem('crm_custom_fields', JSON.stringify(customFields))
     if (canWriteToCloud) {
       const dbCustomFields = customFields.map(c => ({
         id: c.id,
@@ -857,17 +814,18 @@ export default function CrmPortal() {
       }));
       writer.current?.save('custom_fields', dbCustomFields)
     }
-  }, [customFields, activeWorkspaceId, locations, isHydrated, canWriteToCloud])
+  }, [customFields, activeWorkspaceId, locations, isHydrated, canWriteToCloud, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_proposals', JSON.stringify(proposals))
+    if (!isCloudActive) workspaceStorage.setItem('crm_proposals', JSON.stringify(proposals))
     if (canWriteToCloud) {
+      const byId = new Map(leads.map(lead => [lead.id, lead]))
       const dbProposals = proposals.map(p => ({
         id: p.id,
         workspace_id: activeWorkspaceId,
         leadId: p.leadId,
-        leadName: leads.find(l => l.id === p.leadId)?.name || '',
+        leadName: byId.get(p.leadId)?.name || '',
         tier1Option: { optionId: p.goodOptionId, price: p.goodPrice },
         tier2Option: { 
           optionId: p.betterOptionId, 
@@ -883,58 +841,58 @@ export default function CrmPortal() {
         validUntil: p.validUntil || null,
         concessionsNote: p.concessions || null,
         status: p.status,
-        locationId: leads.find(l => l.id === p.leadId)?.locationId || locations[0]?.id || null
+        locationId: byId.get(p.leadId)?.locationId || locations[0]?.id || null
       }));
       writer.current?.save('proposals', dbProposals)
     }
-  }, [proposals, activeWorkspaceId, leads, locations, isHydrated, canWriteToCloud])
+  }, [proposals, activeWorkspaceId, leads, locations, isHydrated, canWriteToCloud, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_tasks', JSON.stringify(tasks))
+    if (!isCloudActive) workspaceStorage.setItem('crm_tasks', JSON.stringify(tasks))
     void saveRows('tasks', tasks);
-  }, [tasks, activeWorkspaceId, isHydrated, saveRows])
+  }, [tasks, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_occupancy_briefs', JSON.stringify(occupancyBriefs))
+    if (!isCloudActive) workspaceStorage.setItem('crm_occupancy_briefs', JSON.stringify(occupancyBriefs))
     void saveRows('occupancy_briefs', occupancyBriefs);
-  }, [occupancyBriefs, activeWorkspaceId, isHydrated, saveRows])
+  }, [occupancyBriefs, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_prospect_signals', JSON.stringify(prospectSignals))
+    if (!isCloudActive) workspaceStorage.setItem('crm_prospect_signals', JSON.stringify(prospectSignals))
     void saveRows('prospect_signals', prospectSignals);
-  }, [prospectSignals, activeWorkspaceId, isHydrated, saveRows])
+  }, [prospectSignals, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_occupancy_recs', JSON.stringify(occupancyRecommendations))
+    if (!isCloudActive) workspaceStorage.setItem('crm_occupancy_recs', JSON.stringify(occupancyRecommendations))
     void saveRows('occupancy_recommendations', occupancyRecommendations);
-  }, [occupancyRecommendations, activeWorkspaceId, isHydrated, saveRows])
+  }, [occupancyRecommendations, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_integration_conns', JSON.stringify(integrationConnections))
+    if (!isCloudActive) workspaceStorage.setItem('crm_integration_conns', JSON.stringify(integrationConnections))
     void saveRows('integration_connections', integrationConnections);
-  }, [integrationConnections, activeWorkspaceId, isHydrated, saveRows])
+  }, [integrationConnections, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
 
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_integration_sync_logs', JSON.stringify(integrationSyncLogs))
+    if (!isCloudActive) workspaceStorage.setItem('crm_integration_sync_logs', JSON.stringify(integrationSyncLogs))
     void saveRows('integration_sync_logs', integrationSyncLogs);
-  }, [integrationSyncLogs, activeWorkspaceId, isHydrated, saveRows])
+  }, [integrationSyncLogs, activeWorkspaceId, isHydrated, saveRows, isCloudActive])
 
   // Consolidated White-Labeled Branding settings cloud persistence
   useEffect(() => {
     if (!isHydrated) return;
-    workspaceStorage.setItem('crm_brand_name', brandName)
-    workspaceStorage.setItem('crm_brand_logo', brandLogo)
-    workspaceStorage.setItem('crm_brand_color', brandColor)
-    workspaceStorage.setItem('crm_google_review_link', googleReviewLink)
-    workspaceStorage.setItem('crm_review_requests', JSON.stringify(reviewRequests))
-    workspaceStorage.setItem('crm_google_reviews', JSON.stringify(googleReviews))
-    workspaceStorage.setItem('crm_zapier_webhook_url', zapierWebhookUrl)
+    if (!isCloudActive) workspaceStorage.setItem('crm_brand_name', brandName)
+    if (!isCloudActive) workspaceStorage.setItem('crm_brand_logo', brandLogo)
+    if (!isCloudActive) workspaceStorage.setItem('crm_brand_color', brandColor)
+    if (!isCloudActive) workspaceStorage.setItem('crm_google_review_link', googleReviewLink)
+    if (!isCloudActive) workspaceStorage.setItem('crm_review_requests', JSON.stringify(reviewRequests))
+    if (!isCloudActive) workspaceStorage.setItem('crm_google_reviews', JSON.stringify(googleReviews))
+    if (!isCloudActive) workspaceStorage.setItem('crm_zapier_webhook_url', zapierWebhookUrl)
 
     if (canWriteToCloud) {
       writer.current?.save('branding_settings', [{
@@ -949,7 +907,7 @@ export default function CrmPortal() {
         zapierWebhookUrl
       }])
     }
-  }, [brandName, brandLogo, brandColor, googleReviewLink, reviewRequests, googleReviews, zapierWebhookUrl, activeWorkspaceId, isHydrated, canWriteToCloud])
+  }, [brandName, brandLogo, brandColor, googleReviewLink, reviewRequests, googleReviews, zapierWebhookUrl, activeWorkspaceId, isHydrated, canWriteToCloud, isCloudActive])
 
 
   // Current active location
@@ -1004,8 +962,8 @@ export default function CrmPortal() {
       timestamp: new Date().toLocaleTimeString(),
       action: actionName,
       details: detailText,
-      revertible: !!stateSnapshotObj,
-      stateSnapshot: stateSnapshotObj ? JSON.stringify(stateSnapshotObj) : undefined,
+      revertible: Boolean(stateSnapshotObj && isSandbox),
+      stateSnapshot: stateSnapshotObj && isSandbox ? JSON.stringify(stateSnapshotObj) : undefined,
     }
     setAuditLogs(prev => [newLog, ...prev.slice(0, 19)])
   }
@@ -1024,29 +982,17 @@ export default function CrmPortal() {
   // Outbound Webhook Dispatcher Helper for Zapier Integration
   const dispatchOutboundWebhook = async (eventType: string, payload: unknown) => {
     if (isSandbox || !zapierWebhookUrl) {
-      console.log(`ℹ️ Zapier Outbound Trigger: Event '${eventType}' skipped (no webhook URL configured).`);
-      return;
+      return false
     }
-
-        try {
+    try {
       const response = await fetch(zapierWebhookUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          event: eventType,
-          timestamp: new Date().toISOString(),
-          brandName: brandName || 'SellSpace',
-          location: locations[selectedLocIndex]?.name || 'Unknown Location',
-          data: payload
-        })
-      });
-      console.info(`Webhook event '${eventType}' sent. Status:`, response.status);
-    } catch (err) {
-      console.error(`Failed to send webhook event '${eventType}':`, err);
-    }
-  };
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({event:eventType, timestamp:new Date().toISOString(),
+          brandName:brandName || 'SellSpace',location:locations[selectedLocIndex]?.name || '',data:payload}),
+      })
+      return response.ok
+    } catch { return false }
+  }
 
   // Handle rollback undo logic
   const handleRollback = (logItem: AuditLog) => {
@@ -1063,12 +1009,6 @@ export default function CrmPortal() {
   }
 
   // Shows where a real form should post. It does not insert a lead.
-  const handleSimulateWebhook = () => {
-    setWebhookStatus('No lead was created. Create an ingestion credential, then POST with Authorization: Bearer ss_ing_…')
-    window.setTimeout(() => setWebhookStatus(null), 5000)
-  }
-
-  // Onboarding wizard completion
   const handleCompleteWizard = () => {
     const invalid = [
       [wizardInventoryOffices, wizardPriceOffices], [wizardInventoryDesks, wizardPriceDesks],
@@ -1153,187 +1093,6 @@ export default function CrmPortal() {
   }
 
   // Load Premium Demo Presentation Workspace
-  const loadPremiumDemoWorkspace = () => {
-    // 1. Seed brand console accent parameters
-    setBrandName("SellSpace AI Corporate")
-    setBrandLogo("")
-    setBrandColor("indigo")
-    
-    // 2. Clear out any empty rosters and load high-fidelity coworking datasets
-    const demoLeads: Lead[] = [
-      {
-        id: 'lead-demo-1',
-        name: 'Marcus Holloway',
-        company: 'Northstar Architectural',
-        email: 'marcus@northstararch.com',
-        phone: '512-555-0122',
-        source: 'Website Form',
-        interest: 'Private Office',
-        teamSize: 6,
-        startDate: '2026-06-01',
-        status: 'Tour Completed',
-        urgencyScore: 92,
-        intentScore: 85,
-        summary: 'Regional studio lead looking for a 6-person private office. Budget target $2,450/mo; comparing Good/Better/Best suite options.',
-        missingInfo: [],
-        history: [
-          { date: '2026-05-25', action: 'Inquiry Received', note: 'Website form inquiry for a 6-person private suite.' },
-          { date: '2026-05-28', action: 'In-person Tour Completed', note: 'Toured Suite 401. Noted monthly pricing sensitivity.' },
-          { date: crmToday, action: 'Proposal Prepared', note: 'Prepared Good/Better/Best suite options with waived setup fee.' }
-        ]
-      },
-      {
-        id: 'lead-demo-2',
-        name: 'Claire Donovan',
-        company: 'Redwood Advisory Group',
-        email: 'claire@redwoodadvisory.com',
-        phone: '512-555-0185',
-        source: 'Google Search',
-        interest: 'Meeting Room',
-        teamSize: 2,
-        startDate: '2026-06-15',
-        status: 'Agreement/Proposal Sent',
-        urgencyScore: 88,
-        intentScore: 90,
-        summary: 'Seeking recurring bi-weekly boardroom access plus virtual office mailing address.',
-        missingInfo: [],
-        history: [
-          { date: '2026-05-27', action: 'Inquiry Received', note: 'Submitted meeting room inquiry from Google Search.' },
-          { date: '2026-05-28', action: 'Reply Template Logged', note: 'Shared boardroom package rates and availability.' },
-          { date: crmToday, action: 'Proposal Sent', note: 'Sent 12-month meeting room + virtual office quote.' }
-        ]
-      },
-      {
-        id: 'lead-demo-3',
-        name: 'Nadia Benali',
-        company: 'Veridian Analytics',
-        email: 'nadia@veridiananalytics.io',
-        phone: '512-555-0163',
-        source: 'Referral',
-        interest: 'Dedicated Desk',
-        teamSize: 4,
-        startDate: '2026-06-05',
-        status: 'Qualified',
-        urgencyScore: 85,
-        intentScore: 78,
-        summary: 'Engineering team of 4 looking for quiet dedicated desks with fiber internet and phone booth access.',
-        missingInfo: ['Preferred move-in date'],
-        history: [
-          { date: crmToday, action: 'Inquiry Captured', note: 'Referred by current private office member.' }
-        ]
-      },
-      {
-        id: 'lead-demo-4',
-        name: 'Devon Brooks',
-        company: 'Creekside Ventures',
-        email: 'devon@creeksideventures.com',
-        phone: '512-555-0144',
-        source: 'Broker',
-        interest: 'Event Space',
-        teamSize: 15,
-        startDate: '2026-07-01',
-        status: 'Won - Active Member',
-        urgencyScore: 95,
-        intentScore: 95,
-        summary: 'Broker referral via Colliers Austin. Signed multi-month event and meeting room package.',
-        missingInfo: [],
-        history: [
-          { date: '2026-05-26', action: 'Broker Broadcast Inbound', note: 'Broker Apex Realty registered referral event inquiry.' },
-          { date: '2026-05-27', action: 'Site Visit Completed', note: 'Erlich toured outdoor pavilion. Signed contract on-site!' }
-        ]
-      }
-    ];
-
-    const demoTours: Tour[] = [
-      {
-        id: 'tour-demo-1',
-        leadId: 'lead-demo-1',
-        leadName: 'Michael Scott',
-        company: 'Dunder Mifflin Paper',
-        scheduledAt: '2026-05-28 14:00',
-        status: 'Completed',
-        type: 'In-Person',
-        objections: ['Pricing suite 401 ($2,900/mo) exceeds target budget of $2,450/mo'],
-        unitsShown: ['Private Office Suite 401', 'Dedicated Desk Loft-1'],
-        proposals: ['prop-demo-1']
-      },
-      {
-        id: 'tour-demo-2',
-        leadId: 'lead-demo-2',
-        leadName: 'Jan Levinson',
-        company: 'White Glove Consulting',
-        scheduledAt: '2026-06-02 11:30',
-        status: 'Scheduled',
-        type: 'Virtual',
-        unitsShown: ['Meeting Room B']
-      }
-    ];
-
-    const demoInventory: InventoryUnit[] = [
-      { id: 'inv-demo-1', name: 'Private Office Suite 401', type: 'Private Office', capacity: 8, status: 'Available', monthlyPrice: 2900 },
-      { id: 'inv-demo-2', name: 'Dedicated Desk Loft-1', type: 'Dedicated Desk', capacity: 1, status: 'Available', monthlyPrice: 450 },
-      { id: 'inv-demo-3', name: 'Meeting Room B (Boardroom)', type: 'Meeting Room', capacity: 12, status: 'Available', monthlyPrice: 75 },
-      { id: 'inv-demo-4', name: 'Private Suite 305', type: 'Private Office', capacity: 4, status: 'Occupied', monthlyPrice: 1800 },
-      { id: 'inv-demo-5', name: 'Hot Desk Lounge area', type: 'Hot Desk', capacity: 30, status: 'Available', monthlyPrice: 250 },
-      { id: 'inv-demo-6', name: 'Virtual Office Executive', type: 'Virtual Office', capacity: 100, status: 'Available', monthlyPrice: 99 }
-    ];
-
-    const demoProposals = [
-      {
-        id: 'prop-demo-1',
-        leadId: 'lead-demo-1',
-        monthlyPrice: 2900,
-        goodOptionId: 'inv-demo-2',
-        goodPrice: 450,
-        betterOptionId: 'inv-demo-1',
-        betterPrice: 2900,
-        bestOptionId: 'inv-demo-4',
-        bestPrice: 1800,
-        introductoryPrice: 2450,
-        concessions: 'waived setup fees & first month discounted rate of $2,450/mo',
-        status: 'Sent' as const,
-        validUntil: '2026-06-15',
-        details: 'Good/Better/Best multi-tier proposal generated to rescue Pricing objection logged during tour.',
-        customHero: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
-        customLogo: ''
-      }
-    ];
-
-    // Seed into React states
-    setLeads(demoLeads);
-    setTours(demoTours);
-    setInventory(demoInventory);
-    setProposals(demoProposals);
-    
-    // Seed new locations profile
-    const demoLocations: Location[] = [
-      {
-        id: 'loc-demo-hub',
-        name: 'SellSpace Austin Downtown',
-        market: 'Austin, TX',
-        address: '701 Brazos St, Austin',
-        capacity: '120 seats, 24 private offices',
-        pricing: '$350 - $4800/mo',
-        platform: 'Satellite Deskworks',
-        goals: ['AI Speed-to-lead Response', 'Objections Proposals Rescue', 'Broker Vacancy Broadcasts'],
-        faqs: ['Wifi: SellSpaceAuth', 'Access: Kisi Door Access Key']
-      }
-    ];
-    setLocations(demoLocations);
-    setSelectedLocIndex(0);
-
-    // Save to local storage
-    workspaceStorage.setItem('crm_leads', JSON.stringify(demoLeads));
-    workspaceStorage.setItem('crm_tours', JSON.stringify(demoTours));
-    workspaceStorage.setItem('crm_inventory', JSON.stringify(demoInventory));
-    workspaceStorage.setItem('crm_proposals', JSON.stringify(demoProposals));
-    workspaceStorage.setItem('crm_locations', JSON.stringify(demoLocations));
-    
-    logSystemAction('Premium Demo Workspace Seeded', 'Successfully seeded high-fidelity CRM demo environment.');
-    showToast('Sample workspace loaded with demo coworking records.', 'info');
-  }
-
-  // Handle Drag / Click Pipeline move
   const handleMovePipelineStage = (leadId: string, newStage: string) => {
     const snapshot = { leads }
     setLeads(prev => prev.map(lead => {
@@ -1619,11 +1378,15 @@ export default function CrmPortal() {
     </section></main>
   )
   if (!isHydrated) return <p role="status">Loading workspace…</p>
+  if (readOnly) return <ViewerWorkspace {...{leads, inventory, tours, tasks, proposals, myWorkspaces, activeWorkspaceId, switchWorkspace, handleSignOut}} />
 
   return (
     <div className="crm-app" style={{ display: 'flex', flexDirection: 'column', height: '100dvh', width: '100%', overflow: 'hidden' }}>
       {isDemoPresentationMode && (
         <div className="crm-demo-banner" role="status">
+          {window.location.pathname.startsWith('/demo') && <Walkthrough navigate={tab => {
+            setSelectedLeadId(null); setIsNavOpen(false); setActiveTab(tab)
+          }} />}
           <span>Demo workspace. Sample data only. {window.location.pathname.startsWith('/demo') ? 'Refresh to reset.' : 'Changes stay in this browser.'}</span>
           <button
             type="button"
@@ -1773,14 +1536,7 @@ export default function CrmPortal() {
                     window.location.reload()
                     return
                   }
-                  const newMode = !isDemoPresentationMode
-                  setIsDemoPresentationMode(newMode)
-                  workspaceStorage.setItem('sellspace_demo_mode', newMode ? 'true' : 'false')
-                  if (newMode) {
-                    loadPremiumDemoWorkspace()
-                  } else {
-                    window.location.reload()
-                  }
+                  window.location.assign('/demo')
                 }}
                 title={window.location.pathname.startsWith('/demo') ? 'Reset sample workspace' : 'Toggle sample workspace'}
               >
@@ -1805,11 +1561,7 @@ export default function CrmPortal() {
           </div>
         ) : null}
 
-        {webhookStatus && (
-          <div className="webhook-toast" style={{ position: 'fixed', top: '24px', right: '24px', zIndex: 99, background: 'var(--charcoal)', color: '#fff', padding: '12px 20px', borderRadius: '8px', boxShadow: '0 8px 32px rgba(0,0,0,0.2)', fontSize: '13.5px', fontWeight: '900', border: '1px solid var(--aqua)', display: 'flex', gap: '10px', alignItems: 'center' }}>
-            {webhookStatus}
-          </div>
-        )}
+
 
         {/* RENDER DYNAMIC TAB CONTENT */}
 
@@ -1846,6 +1598,7 @@ export default function CrmPortal() {
         {/* 2. Leads Inbox */}
         {activeTab === 'leads' && (
           <LeadsView
+            brandName={brandName}
             isSample={isSandbox}
             leads={leads}
             setLeads={setLeads}
@@ -1881,6 +1634,7 @@ export default function CrmPortal() {
         )}
 
         {/* 3. Tour Calendar */}
+        {activeTab === 'tours' && <CalendarSubscription workspaceId={activeWorkspaceId} sample={isSandbox} />}
         {activeTab === 'tours' && (
           <ToursView
             leads={leads}
@@ -1928,553 +1682,11 @@ export default function CrmPortal() {
 
         {/* 9. Integrations Hub */}
         {activeTab === 'integrations' && (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px' }}>
-            {/* Premium Stripe-inspired Sub-tabs header */}
-            <div style={{ display: 'flex', gap: '16px', borderBottom: '1px solid var(--line)', paddingBottom: '10px', marginBottom: '10px' }}>
-              <button
-                type="button"
-                onClick={() => setIntegrationsSubTab('config')}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  fontSize: '14px',
-                  fontWeight: '850',
-                  color: integrationsSubTab === 'config' ? 'var(--green-dark)' : 'var(--muted)',
-                  borderBottom: integrationsSubTab === 'config' ? '2px solid var(--green)' : 'none',
-                  paddingBottom: '8px',
-                  cursor: 'pointer'
-                }}
-              >
-                Credentials
-              </button>
-              <button
-                type="button"
-                onClick={() => setIntegrationsSubTab('health')}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  fontSize: '14px',
-                  fontWeight: '850',
-                  color: integrationsSubTab === 'health' ? 'var(--green-dark)' : 'var(--muted)',
-                  borderBottom: integrationsSubTab === 'health' ? '2px solid var(--green)' : 'none',
-                  paddingBottom: '8px',
-                  cursor: 'pointer'
-                }}
-              >
-                Status of every integration
-              </button>
-            </div>
-
-            {integrationsSubTab === 'config' ? (
-              <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: '20px' }}>
-                {/* Connected Stack connector tiles */}
-                <div style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: '14px', padding: '20px' }}>
-                  <h2 style={{ fontSize: '18px', fontWeight: '900', marginTop: 0, borderBottom: '1px solid var(--line)', paddingBottom: '10px', marginBottom: '16px' }}>Connected Coworking Software Stack</h2>
-              
-              {/* Dynamic Live Serverless Sync Log Console */}
-              {syncLogsResult && (
-                <div style={{ background: 'var(--charcoal)', color: '#fff', padding: '16px', borderRadius: '10px', marginBottom: '16px', fontSize: '12.5px', fontFamily: 'monospace', position: 'relative' }}>
-                  <button 
-                    type="button" 
-                    onClick={() => { setSyncLogsResult(null); setSyncStatsResult(null); setSyncingName(null) }}
-                    style={{ position: 'absolute', right: '12px', top: '12px', background: 'transparent', border: 'none', color: '#fff', fontSize: '18px', cursor: 'pointer' }}
-                  >
-                    ×
-                  </button>
-                  <h4 style={{ margin: '0 0 10px', color: 'var(--aqua)', fontSize: '14px', fontFamily: 'inherit' }}>
-                    {syncingName} sync log
-                  </h4>
-                  <div style={{ display: 'grid', gap: '4px', maxHeight: '180px', overflowY: 'auto' }}>
-                    {syncLogsResult.map((log, idx) => (
-                      <div key={idx}>{log}</div>
-                    ))}
-                  </div>
-                  {syncStatsResult && (
-                    <div style={{ marginTop: '12px', borderTop: '1px dashed rgba(255,255,255,0.2)', paddingTop: '10px', display: 'flex', gap: '16px', color: '#bff7e8', fontSize: '11.5px', fontWeight: '800', textTransform: 'uppercase' }}>
-                      <span>Vacancies Synced: {syncStatsResult.units}</span>
-                      <span>Members Synced: {syncStatsResult.members}</span>
-                      <span>MRR Tracked: ${syncStatsResult.mrr.toLocaleString()}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <p className="crm-row-sub" style={{ margin: '0 0 12px', whiteSpace: 'normal' }}>
-                Stripe and Twilio use your own account keys, stored on your server and never in this browser. Workspace platforms and Kisi have no live sync in this release: bring their data in by CSV under Import &amp; Migration.
-              </p>
-              <div style={{ display: 'grid', gap: '14px' }}>
-                {[
-                  { name: 'OfficeRnD', category: 'Workspace platform', id: 'officernd' },
-                  { name: 'Nexudus', category: 'Workspace platform', id: 'nexudus' },
-                  { name: 'Satellite Deskworks', category: 'Workspace platform', id: 'deskworks' },
-                  { name: 'Kisi Access Control', category: 'Access control', id: 'kisi' },
-                  { name: 'Stripe Payments', category: 'Member deposits', id: 'stripe' },
-                  { name: 'Twilio SMS & Messaging', category: 'Staff-sent SMS', id: 'twilio' },
-                ].map(tile => ({ ...tile, state: integrationState(INTEGRATIONS.find(entry => entry.id === tile.id)!, { vault: vaultConnections, isSandbox }) })).map(item => {
-                  const isExpanded = activeConfigConnector === item.name;
-                  return (
-                    <div key={item.name} style={{ border: '1px solid var(--line)', borderRadius: '12px', background: isExpanded ? 'var(--soft)' : '#fff', padding: '14px', transition: 'all 200ms ease' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <div>
-                          <strong style={{ fontSize: '15px' }}>{item.name}</strong>
-                          <span style={{ display: 'block', fontSize: '12px', color: 'var(--muted)' }}>{item.category}</span>
-                        </div>
-
-                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                          <span className={`crm-badge tone-${stateMeta(item.state).tone}`} title={stateMeta(item.state).description}>
-                            {stateMeta(item.state).label}
-                          </span>
-                          {['stripe', 'twilio'].includes(item.id) ? (
-                            <button
-                              type="button"
-                              className="button small secondary"
-                              style={{ minHeight: '26px', fontSize: '11px', padding: '0 8px', borderColor: 'var(--line)', background: '#fff' }}
-                              onClick={() => setActiveConfigConnector(isExpanded ? null : item.name)}
-                            >
-                              {isExpanded ? 'Hide keys' : 'Add your keys'}
-                            </button>
-                          ) : null}
-                          {['officernd', 'nexudus', 'deskworks'].includes(item.id) ? <button 
-                            type="button" 
-                            className="button small"
-                            style={{ minHeight: '26px', fontSize: '11px', padding: '0 8px' }}
-                            onClick={() => setActiveTab('migration')}
-                            title="Live sync is not built. Import this provider's CSV export instead."
-                          >
-                            Import CSV
-                          </button> : null}
-                        </div>
-                      </div>
-
-                      {/* Expandable secure credential configuration drawer */}
-                      {isExpanded && (
-                        <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid var(--line)', display: 'grid', gap: '10px' }}>
-                          <h4 style={{ margin: '0 0 4px', fontSize: '12.5px', fontWeight: '850', color: 'var(--charcoal)', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            Credentials
-                          </h4>
-                          
-                          {item.name === 'OfficeRnD' && (
-                            <div style={{ display: 'grid', gap: '8px' }}>
-                              <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                Client ID:
-                                <input 
-                                  type="text" 
-                                  value={officerndClientId}
-                                  onChange={e => setOfficerndClientId(e.target.value)}
-                                  placeholder="e.g. cli_officernd_austin_sec_2026"
-                                  style={{ padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                />
-                              </label>
-                              <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                Client Secret:
-                                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                                  <input 
-                                    type={showSecretMap['OfficeRnD_secret'] ? 'text' : 'password'}
-                                    value={officerndClientSecret}
-                                    onChange={e => setOfficerndClientSecret(e.target.value)}
-                                    placeholder="••••••••••••••••••••••••"
-                                    style={{ flexGrow: 1, padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                  />
-                                  <button 
-                                    type="button"
-                                    onClick={() => setShowSecretMap(prev => ({ ...prev, OfficeRnD_secret: !prev.OfficeRnD_secret }))}
-                                    style={{ minHeight: '32px', padding: '0 8px', fontSize: '11px', background: '#fff', border: '1px solid var(--line)', borderRadius: '6px', cursor: 'pointer' }}
-                                  >
-                                    {showSecretMap['OfficeRnD_secret'] ? 'Hide' : 'Show'}
-                                  </button>
-                                </div>
-                              </label>
-                              
-                              {/* Visual Mapping Settings */}
-                              <div style={{ background: 'rgba(0,0,0,0.02)', padding: '12px', borderRadius: '8px', border: '1px solid rgba(0,0,0,0.03)', marginTop: '8px' }}>
-                                <h5 style={{ margin: '0 0 8px', fontSize: '12px', fontWeight: '850', color: 'var(--charcoal)' }}>OfficeRnD Resource Mapping</h5>
-                                <div style={{ display: 'grid', gap: '6px' }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px' }}>
-                                    <span>RND Resource: "Office"</span>
-                                    <select defaultValue="private_office" style={{ padding: '2px 6px', border: '1px solid var(--line)', borderRadius: '4px', background: '#fff' }}>
-                                      <option value="private_office">Private Office</option>
-                                      <option value="dedicated_desk">Dedicated Desk</option>
-                                    </select>
-                                  </div>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px' }}>
-                                    <span>RND Resource: "Desk"</span>
-                                    <select defaultValue="dedicated_desk" style={{ padding: '2px 6px', border: '1px solid var(--line)', borderRadius: '4px', background: '#fff' }}>
-                                      <option value="private_office">Private Office</option>
-                                      <option value="dedicated_desk">Dedicated Desk</option>
-                                    </select>
-                                  </div>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px' }}>
-                                    <span>RND Resource: "Flex"</span>
-                                    <select defaultValue="coworking" style={{ padding: '2px 6px', border: '1px solid var(--line)', borderRadius: '4px', background: '#fff' }}>
-                                      <option value="coworking">Coworking Membership</option>
-                                      <option value="virtual_office">Virtual Office</option>
-                                    </select>
-                                  </div>
-                                </div>
-                              </div>
-                                                          </div>
-                          )}
-
-                          {item.name === 'Nexudus' && (
-                            <div style={{ display: 'grid', gap: '8px' }}>
-                              <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                Client ID:
-                                <input 
-                                  type="text" 
-                                  value={nexudusClientId}
-                                  onChange={e => setNexudusClientId(e.target.value)}
-                                  placeholder="e.g. nexudus_crm_client_id_2026"
-                                  style={{ padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                />
-                              </label>
-                              <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                Client Secret:
-                                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                                  <input 
-                                    type={showSecretMap['Nexudus_secret'] ? 'text' : 'password'}
-                                    value={nexudusClientSecret}
-                                    onChange={e => setNexudusClientSecret(e.target.value)}
-                                    placeholder="••••••••••••••••••••••••"
-                                    style={{ flexGrow: 1, padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                  />
-                                  <button 
-                                    type="button"
-                                    onClick={() => setShowSecretMap(prev => ({ ...prev, Nexudus_secret: !prev.Nexudus_secret }))}
-                                    style={{ minHeight: '32px', padding: '0 8px', fontSize: '11px', background: '#fff', border: '1px solid var(--line)', borderRadius: '6px', cursor: 'pointer' }}
-                                  >
-                                    {showSecretMap['Nexudus_secret'] ? 'Hide' : 'Show'}
-                                  </button>
-                                </div>
-                              </label>
-                            </div>
-                          )}
-
-                          {item.name === 'Satellite Deskworks' && (
-                            <div style={{ display: 'grid', gap: '8px' }}>
-                              <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                Deskworks Host Domain:
-                                <input 
-                                  type="url" 
-                                  value={deskworksHostDomain}
-                                  onChange={e => setDeskworksHostDomain(e.target.value)}
-                                  placeholder="e.g. https://work.mydeskworks.com"
-                                  style={{ padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                />
-                              </label>
-                              <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                Deskworks API Key:
-                                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                                  <input 
-                                    type={showSecretMap['Deskworks_secret'] ? 'text' : 'password'}
-                                    value={deskworksApiKey}
-                                    onChange={e => setDeskworksApiKey(e.target.value)}
-                                    placeholder="••••••••••••••••••••••••"
-                                    style={{ flexGrow: 1, padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                  />
-                                  <button 
-                                    type="button"
-                                    onClick={() => setShowSecretMap(prev => ({ ...prev, Deskworks_secret: !prev.Deskworks_secret }))}
-                                    style={{ minHeight: '32px', padding: '0 8px', fontSize: '11px', background: '#fff', border: '1px solid var(--line)', borderRadius: '6px', cursor: 'pointer' }}
-                                  >
-                                    {showSecretMap['Deskworks_secret'] ? 'Hide' : 'Show'}
-                                  </button>
-                                </div>
-                              </label>
-                            </div>
-                          )}
-
-                          {item.name === 'Kisi Access Control' && (
-                            <div style={{ display: 'grid', gap: '8px' }}>
-                              <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                Kisi Place ID:
-                                <input 
-                                  type="text" 
-                                  value={kisiPlaceId}
-                                  onChange={e => setKisiPlaceId(e.target.value)}
-                                  placeholder="e.g. 10432"
-                                  style={{ padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                />
-                              </label>
-                              <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                Kisi API Key:
-                                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                                  <input 
-                                    type={showSecretMap['Kisi_secret'] ? 'text' : 'password'}
-                                    value={kisiApiKey}
-                                    onChange={e => setKisiApiKey(e.target.value)}
-                                    placeholder="••••••••••••••••••••••••"
-                                    style={{ flexGrow: 1, padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                  />
-                                  <button 
-                                    type="button"
-                                    onClick={() => setShowSecretMap(prev => ({ ...prev, Kisi_secret: !prev.Kisi_secret }))}
-                                    style={{ minHeight: '32px', padding: '0 8px', fontSize: '11px', background: '#fff', border: '1px solid var(--line)', borderRadius: '6px', cursor: 'pointer' }}
-                                  >
-                                    {showSecretMap['Kisi_secret'] ? 'Hide' : 'Show'}
-                                  </button>
-                                </div>
-                              </label>
-                            </div>
-                          )}
-
-                          {item.name === 'Stripe Payments' && (
-                            <div style={{ display: 'grid', gap: '8px' }}>
-                              <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                Stripe Secret Key:
-                                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                                  <input 
-                                    type={showSecretMap['Stripe_secret'] ? 'text' : 'password'}
-                                    value={stripeSecretKey}
-                                    onChange={e => setStripeSecretKey(e.target.value)}
-                                    placeholder="sk_live_••••••••••••••••"
-                                    style={{ flexGrow: 1, padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                  />
-                                  <button 
-                                    type="button"
-                                    onClick={() => setShowSecretMap(prev => ({ ...prev, Stripe_secret: !prev.Stripe_secret }))}
-                                    style={{ minHeight: '32px', padding: '0 8px', fontSize: '11px', background: '#fff', border: '1px solid var(--line)', borderRadius: '6px', cursor: 'pointer' }}
-                                  >
-                                    {showSecretMap['Stripe_secret'] ? 'Hide' : 'Show'}
-                                  </button>
-                                </div>
-                              </label>
-                            </div>
-                          )}
-
-                          {item.name === 'Twilio SMS & Messaging' && (
-                            <div style={{ display: 'grid', gap: '8px' }}>
-                              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                                <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                  Account SID:
-                                  <input 
-                                    type="text" 
-                                    value={twilioAccountSid}
-                                    onChange={e => setTwilioAccountSid(e.target.value)}
-                                    placeholder="ACxxxxxxxxxxxxxxxxxxxx"
-                                    style={{ padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                  />
-                                </label>
-                                <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                  Twilio Phone Number:
-                                  <input 
-                                    type="text" 
-                                    value={twilioNumber}
-                                    onChange={e => setTwilioNumber(e.target.value)}
-                                    placeholder="+15125550199"
-                                    style={{ padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                  />
-                                </label>
-                              </div>
-                              <label style={{ fontSize: '11.5px', fontWeight: '800', display: 'grid', gap: '4px' }}>
-                                Auth Token:
-                                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                                  <input 
-                                    type={showSecretMap['Twilio_secret'] ? 'text' : 'password'}
-                                    value={twilioAuthToken}
-                                    onChange={e => setTwilioAuthToken(e.target.value)}
-                                    placeholder="••••••••••••••••••••••••"
-                                    style={{ flexGrow: 1, padding: '8px', fontSize: '12px', border: '1px solid var(--line)', borderRadius: '6px', outline: 'none' }}
-                                  />
-                                  <button 
-                                    type="button"
-                                    onClick={() => setShowSecretMap(prev => ({ ...prev, Twilio_secret: !prev.Twilio_secret }))}
-                                    style={{ minHeight: '32px', padding: '0 8px', fontSize: '11px', background: '#fff', border: '1px solid var(--line)', borderRadius: '6px', cursor: 'pointer' }}
-                                  >
-                                    {showSecretMap['Twilio_secret'] ? 'Hide' : 'Show'}
-                                  </button>
-                                </div>
-                              </label>
-                            </div>
-                          )}
-
-                          {item.name === 'Google Calendar sync' && (
-                            <div style={{ fontSize: '12px', color: 'var(--muted)', background: '#fff', padding: '10px', borderRadius: '6px', border: '1px solid var(--line)' }}>
-                              Calendar sync is not built in this release. Tours stay in SellSpace and are not written to any calendar.
-                            </div>
-                          )}
-
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
-                            <span style={{ fontSize: '10px', color: 'var(--muted)' }}>
-                              {isSandbox ? 'Sample workspace. Do not enter real credentials.' : 'Credentials require an encryption key on the server.'}
-                            </span>
-                            <button 
-                              type="button"
-                              className="button small primary"
-                              disabled={isSandbox}
-                              onClick={async () => {
-                                if (isSandbox) return
-                                // Save secrets securely via server-side vault proxy rather than raw localStorage
-                                const headers = await getApiAuthHeaders();
-                                fetch('/api/vault', {
-                                  method: 'POST',
-                                  headers,
-                                  body: JSON.stringify({
-                                    workspaceId: activeWorkspaceId,
-                                    officerndClientId,
-                                    officerndClientSecret,
-                                    nexudusClientId,
-                                    nexudusClientSecret,
-                                    kisiApiKey,
-                                    kisiPlaceId,
-                                    twilioAccountSid,
-                                    twilioAuthToken,
-                                    twilioNumber,
-                                    stripeSecretKey,
-                                    deskworksApiKey,
-                                    deskworksHostDomain
-                                  })
-                                })
-                                .then(res => res.json())
-                                .then(data => {
-                                  if (data.status === 'success') {
-                                    showToast(`${item.name} credentials saved to workspace vault.`, 'ok');
-                                    setActiveConfigConnector(null);
-                                  } else {
-                                    showToast(data.message || 'Could not save credentials. Check the server configuration.', 'warn');
-                                  }
-                                })
-                                .catch(() => {
-                                  showToast(`Could not reach the vault endpoint; ${item.name} settings were not saved to the server.`, 'warn');
-                                  setActiveConfigConnector(null);
-                                });
-                              }}
-                              style={{ minHeight: '26px', fontSize: '11px', padding: '0 10px' }}
-                            >
-                              Save Settings
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Webhooks & Data Tools */}
-            <div style={{ display: 'grid', gap: '16px', alignContent: 'start' }}>
-              <section className="crm-panel">
-                <div className="crm-panel-head">
-                  <h3>Website Lead Intake API</h3>
-                </div>
-                <div className="crm-panel-body" style={{ display: 'grid', gap: '10px' }}>
-                  <p style={{ margin: 0, fontSize: '12.5px', color: 'var(--c-text-3)' }}>
-                    Send website form leads directly into this workspace using a hashed workspace ingestion key in the Authorization header. Query-string keys are rejected.
-                  </p>
-                  <div style={{ background: 'var(--c-canvas)', padding: '10px 12px', borderRadius: '6px', border: '1px solid var(--c-border)', fontFamily: 'monospace', fontSize: '11.5px', color: 'var(--c-text)' }}>
-                    <strong>POST /api/webhooks/leads</strong><br />
-                    Authorization: Bearer ss_ing_…
-                  </div>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <button type="button" className="button small" onClick={handleSimulateWebhook}>
-                      Show ingestion requirements
-                    </button>
-                    <button type="button" className="button small" onClick={() => setActiveTab('migration')}>
-                      Open CSV Import
-                    </button>
-                  </div>
-                </div>
-              </section>
-
-              <section className="crm-panel">
-                <div className="crm-panel-head">
-                  <h3>Outbound Webhook (Zapier / Make)</h3>
-                </div>
-                <div className="crm-panel-body" style={{ display: 'grid', gap: '10px' }}>
-                  <p style={{ margin: 0, fontSize: '12.5px', color: 'var(--c-text-3)' }}>
-                    Forward CRM events to your own automation endpoint (Zapier Catch Hook, Make, or n8n).
-                  </p>
-                  <label className="crm-field">
-                    <span>Catch Webhook URL</span>
-                    <input
-                      id="zapier-webhook-url-input"
-                      type="url"
-                      className="crm-input"
-                      value={zapierWebhookUrl}
-                      onChange={e => setZapierWebhookUrl(e.target.value)}
-                      placeholder="https://hooks.zapier.com/hooks/catch/..."
-                    />
-                  </label>
-                  <div>
-                    <button
-                      type="button"
-                      className="button small primary"
-                      onClick={async () => {
-                        if (isSandbox || !zapierWebhookUrl) {
-                          showToast('Enter a webhook URL first.', 'warn');
-                          return;
-                        }
-                        setWebhookStatus('Sending test payload...');
-                        await dispatchOutboundWebhook('crm.test_trigger', {
-                          message: 'SellSpace CRM outbound webhook test',
-                          activeBrand: brandName || 'SellSpace',
-                        });
-                        setWebhookStatus(null);
-                        showToast('Test webhook payload dispatched. Check your catch hook log.', 'ok');
-                      }}
-                    >
-                      Send test payload
-                    </button>
-                  </div>
-                </div>
-              </section>
-            </div>
-          </div>
-        ) : (
-          /* Status of every integration, from one shared model (web/src/crm/integrations.js) */
-          <section className="crm-panel">
-            <div className="crm-panel-head">
-              <h3>Integration status</h3>
-              <span className="crm-panel-meta">{isSandbox ? 'Demo workspace: nothing here is connected' : 'Based on what the server reports'}</span>
-            </div>
-            <div className="crm-panel-body" style={{ borderBottom: '1px solid var(--c-border)' }}>
-              <div className="crm-status-legend">
-                {Object.entries(INTEGRATION_STATES).map(([id, meta]) => (
-                  <span key={id} className={`crm-badge tone-${meta.tone}`} title={meta.description}>{meta.label}</span>
-                ))}
-              </div>
-              <p className="crm-row-sub" style={{ margin: '8px 0 0', whiteSpace: 'normal' }}>
-                No provider connection in this release reaches "Connected and verified". SellSpace does not run background syncs, so there are no sync logs or latency figures to show.
-              </p>
-            </div>
-            <div className="crm-table-wrap">
-              <table className="crm-table">
-                <thead>
-                  <tr>
-                    <th>Integration</th>
-                    <th>Status</th>
-                    <th>What works today</th>
-                    <th className="crm-hide-sm">Alternative</th>
-                    <th className="crm-hide-sm">Costs outside SellSpace</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {INTEGRATIONS.map(integration => {
-                    const state = integrationState(integration, { vault: vaultConnections, isSandbox })
-                    const meta = stateMeta(state)
-                    return (
-                      <tr key={integration.id}>
-                        <td>
-                          <div style={{ fontWeight: 600 }}>{integration.name}</div>
-                          <div className="crm-row-sub">{integration.category}</div>
-                        </td>
-                        <td><span className={`crm-badge tone-${meta.tone}`} title={meta.description}>{meta.label}</span></td>
-                        <td style={{ whiteSpace: 'normal', minWidth: '240px' }}>
-                          {integration.works}
-                          {integration.requires ? <div className="crm-row-sub" style={{ whiteSpace: 'normal' }}>Requires: {integration.requires}</div> : null}
-                        </td>
-                        <td className="crm-hide-sm" style={{ whiteSpace: 'normal', minWidth: '200px' }}>{integration.alternative}</td>
-                        <td className="crm-hide-sm" style={{ whiteSpace: 'normal', minWidth: '160px' }}>{integration.fees}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <IntegrationsPanel {...{activeWorkspaceId, isSandbox, brandName, zapierWebhookUrl, setZapierWebhookUrl,
+            setActiveTab, dispatchOutboundWebhook, showToast, inventory}}
+            locationId={locations[selectedLocIndex]?.id}
+            add={unit => setInventory(prev => prev.some(i => i.id === unit.id) ? prev : [...prev, unit])} />
         )}
-      </div>
-    )}
 
         {/* 7. CSV Import & Migration */}
         {activeTab === 'migration' && (

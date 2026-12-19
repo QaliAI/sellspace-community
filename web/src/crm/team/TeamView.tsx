@@ -25,6 +25,7 @@ export interface TeamViewProps {
 const ROLE_HELP: Record<string, string> = {
   owner: 'All CRM work, team roles, removing anyone, and provider credentials',
   admin: 'All CRM work, inviting and removing operators, and website-form credentials',
+  viewer: 'Read-only workspace access',
   operator: 'Leads, tours, tasks, notes and proposals',
 }
 
@@ -151,7 +152,7 @@ export function TeamView({ workspaceId, isSandbox, getApiAuthHeaders }: TeamView
                 </thead>
                 <tbody>
                   {members.map(member => {
-                    const canRemove = !member.isYou && (isOwner || (yourRole === 'admin' && member.role === 'operator'))
+                    const canRemove = !member.isYou && (isOwner || (yourRole === 'admin' && ['operator', 'viewer'].includes(member.role)))
                     return (
                       <tr key={member.userId}>
                         <td>
@@ -173,6 +174,7 @@ export function TeamView({ workspaceId, isSandbox, getApiAuthHeaders }: TeamView
                               <option value="owner">Owner</option>
                               <option value="admin">Admin</option>
                               <option value="operator">Operator</option>
+                      <option value="viewer">Viewer (read only)</option>
                             </select>
                           ) : (
                             <span className="crm-badge tone-muted" style={{ textTransform: 'capitalize' }}>{member.role}</span>
@@ -219,6 +221,7 @@ export function TeamView({ workspaceId, isSandbox, getApiAuthHeaders }: TeamView
                   Role
                   <select className="crm-select" value={role} onChange={event => setRole(event.target.value)}>
                     <option value="operator">Operator</option>
+                      <option value="viewer">Viewer (read only)</option>
                     {isOwner ? <option value="admin">Admin</option> : null}
                     {isOwner ? <option value="owner">Owner</option> : null}
                   </select>
@@ -294,7 +297,7 @@ export function TeamView({ workspaceId, isSandbox, getApiAuthHeaders }: TeamView
               <span><strong>Admin:</strong> {ROLE_HELP.admin}.</span>
               <span><strong>Operator:</strong> {ROLE_HELP.operator}.</span>
               <span>Nobody, including owners, can view a stored provider secret after it is saved.</span>
-              <span>There is no read-only role yet.</span>
+              <span><strong>Viewer</strong> can read workspace records without editing.</span>
             </div>
           </section>
         </div>

@@ -43,7 +43,7 @@ test('operator can complete setup wizard, toggle demo mode, import CSV, and roll
   // 3. Toggle Demo Presentation Mode
   await page.getByRole('button', { name: 'Load sample data' }).click()
   await expect(page.getByRole('button', { name: 'Sample data', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'SellSpace Austin Downtown', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'SellSpace Minneapolis Northeast', exact: true })).toBeVisible()
 
   // 4. CSV import, then undo it
   await page.getByRole('button', { name: 'Import & Migration' }).click()

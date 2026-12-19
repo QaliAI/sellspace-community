@@ -2,6 +2,9 @@
   "private": true,
   "scripts": {
     "build": "cd web && npm run build",
+    "backup": "node scripts/backup.mjs",
+    "backup:watch": "node scripts/backup.mjs watch",
+    "restore": "node scripts/backup.mjs restore",
     "test:api": "node scripts/run-tests.mjs",
     "test:build": "node scripts/run-tests.mjs --dist",
     "test:rls": "node --test --test-concurrency=1 web/tests/rls.db.test.mjs",

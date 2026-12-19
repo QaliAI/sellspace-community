@@ -21,7 +21,7 @@ auth.requireWorkspaceMember = async () => {
   const query = table => {
     const filters = {}
     const builder = {
-      select() { return builder },
+      select() { return builder }, order(){return builder}, range(){return {data:[],count:0}},
       eq(column, value) { filters[column] = value; return builder },
       maybeSingle() {
         const row = LOCATIONS.find(location => location.id === filters.id && location.workspace_id === filters.workspace_id)
@@ -35,7 +35,11 @@ auth.requireWorkspaceMember = async () => {
     }
     return builder
   }
-  return { admin: { from: query } }
+  return {user:{id:'actor'}, admin: { from: query, rpc(name,params) {
+    assert.equal(name,'apply_lead_import')
+    upserted=params.p_records
+    return {error:null}
+  } } }
 }
 
 const importHandler = require('../../api/leads/import.js')

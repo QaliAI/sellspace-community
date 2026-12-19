@@ -1,16 +1,16 @@
-# Known limitations — Community Edition v0.2.1
+# Known limitations — Community Edition v0.3.0
 
 Nothing here is a secret and nothing here is a promise to fix by a date. This file is safe to publish alongside the source.
 
 ## Product
 
-- No live sync with OfficeRnD, Nexudus, Deskworks or Kisi. Credentials can be stored; the UI reports them as configured and unverified. CSV import is the supported path.
-- No calendar sync. Tours are recorded in SellSpace only.
+- OfficeRnD and Nexudus support manual resource previews and reviewed imports. Deskworks requires a compatible feed. Kisi supports a place check. No two-way sync. Live accounts remain unverified.
+- Calendar subscriptions publish tour times one way. No invitation delivery or calendar writeback.
 - No AI model is called anywhere. Reply drafts are templates filled from stored lead fields.
 - No MCP server and no autonomous sending of email or SMS.
-- Proposals can be saved but the tier comparison view is presentation only; there is no export to PDF.
+- Proposal PDFs render text as images using local fonts. Check the result before sending.
 - The dashboard combines all locations. The location selector sets defaults for imports and spaces. Replies use the lead’s preferred location.
-- Roles are owner, admin and operator. There is no read-only role; every member otherwise has full CRM rights except credential management.
+- Viewers have read access to workspace data. The role prevents writes but does not hide specific records or fields.
 
 ## Security and data
 
@@ -18,15 +18,15 @@ Nothing here is a secret and nothing here is a promise to fix by a date. This fi
 - No independent penetration test or security certification has been performed. Do not describe this release as certified.
 - New vault entries require a server-only encryption key. Re-save older plaintext settings to encrypt them. See [installation](../INSTALL.md).
 - The inquiry form's rate limit is held in memory per server instance; the lead-intake rate limit uses the database.
-- Data at rest and in transit is protected by whatever your database and hosting provider do. SellSpace does not add its own encryption layer.
+- New vault values use application encryption. Other data relies on your storage and transport configuration.
 
 ## Operations
 
-- If a record changes in two sessions, the second writer gets a conflict warning. Copy any unsaved work before reloading. Changes across multiple tables are not one transaction.
+- Concurrent edits to the same record require copying unsaved work and reloading. A CRM save batch commits atomically. External calls, such as outbound webhooks, are separate.
 
 - `server/dev-server.js` is a development server. It has no TLS, no supervision and one process. Use a real Node host or Vercel for production.
 - The production deployment shape assumes Vercel Hobby, which allows 12 functions. `web/tests/apiDeployability.test.mjs` fails if a 13th file is added under `api/`.
-- No automated backup is included. Back up the `public` and `auth` schemas together; see `docs/INSTALL.md`.
+- Schedule the backup worker on a persistent host or use a managed database backup. Retention and offsite storage remain operator responsibilities.
 - CI runs the standard browser tests and database checks. The live browser workflow uses a separate disposable local stack.
 
 ## Licensing

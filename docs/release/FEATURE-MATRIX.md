@@ -12,7 +12,7 @@ Updated 19 December 2026. Statuses: VERIFIED (an automated test or a recorded ru
 | New user accepting an invitation | VERIFIED by unit test | An invited person joins the inviting workspace and no workspace is provisioned first (`workspaceInvite.test.mjs`). This was the orphan-workspace defect. |
 | Existing user accepting an invitation | VERIFIED on local stack | `golden-live.spec.ts` verifies that an existing user signs in to the inviting workspace and keeps their original workspace. |
 | Expired, withdrawn, reused and wrong-email invitations | VERIFIED by unit and database tests | `team.test.mjs` covers withdrawal. `rls.db.test.mjs` covers expiry, wrong email and single-use acceptance. |
-| Role management | VERIFIED on real Postgres | Only owners can change roles. Admins can remove operators. Permission checks and membership writes run inside the same transaction. |
+| Role management | VERIFIED on real Postgres | Only owners can change roles. Admins can remove operators and viewers. Permission checks and membership writes run inside the same transaction. |
 | Concurrent last-owner demotion or removal | VERIFIED on real Postgres | `rls.db.test.mjs` runs two concurrent database sessions and checks that one owner remains. |
 | Workspace switching | VERIFIED on local stack | `golden-live.spec.ts` switches between two memberships and checks that leads stay scoped. |
 | Sign-out clears tenant state | VERIFIED by code review | `signOutEverywhereLocal` clears the session, mirrored `crm_*` records, the onboarding flag and the last-workspace id. Not exercised by an automated browser test. |
@@ -23,21 +23,21 @@ Updated 19 December 2026. Statuses: VERIFIED (an automated test or a recorded ru
 | Tasks | VERIFIED on local stack | Created on the lead, shown after reload and fresh sign-in. |
 | Notes and activity history | VERIFIED on local stack | Note saved to lead history and reloaded. |
 | Tours | VERIFIED on local stack | Saved with date, time and type, confirmed in the database. |
-| Proposals | VERIFIED on local stack | `golden-live.spec.ts` records a quote with a custom price and verifies it after reloading. Operators send their own quotes. PDF export is deferred. |
+| Proposals | VERIFIED on local stack | `golden-live.spec.ts` records a quote with a custom price and verifies it after reloading. Operators send their own quotes. PDF export is covered by the browser tests. |
 | Dashboard metrics | VERIFIED by unit test | `crmMetrics.test.mjs`: counts, projected vs won revenue, tour conversion, stale deals, source performance, empty-workspace behaviour. Actual revenue is shown as not tracked. |
 | Search, filters, sorting | VERIFIED by unit test | `crmMetrics.test.mjs` covers search fields, stage/source filters and every sort. |
 | CSV import | VERIFIED on local stack | `golden-live.spec.ts` uploads the included CSV, stages and imports three records, then reloads and checks the saved leads. |
 | CSV import formula injection | VERIFIED by unit test | `leadImport.test.mjs` covers cells beginning with `=`, `+`, `-` and `@`. |
 | Export | VERIFIED on local stack (leads) | `golden-live.spec.ts` downloads one filtered row. `leadExport.test.mjs` covers spreadsheet formula protection. Use `pg_dump` for full workspace backups. |
 | Tenant isolation (RLS) | VERIFIED on real Postgres | `rls.db.test.mjs` covers cross-tenant access, browser permissions, vault restrictions and team transactions with default table grants disabled. |
-| Role-based access | PARTIAL | Owners manage the provider vault. Owners and admins manage intake credentials. The browser cannot access stored credentials. There is no read-only role. |
+| Role-based access | PARTIAL | Owners manage the provider vault. Owners and admins manage intake credentials. The browser cannot access stored credentials. Viewers have read-only access enforced by Postgres and the API. |
 | Website lead intake | VERIFIED for auth rules | Hashed, revocable, workspace-bound credentials; query-string keys refused; idempotency and 30/min database-backed rate limit (`webhookAuth`, `ingestApi`, `devServer`). Not run against the local stack. |
 | Zapier / outbound webhooks | PARTIAL | Inbound uses the intake endpoint. Outbound posts to a URL the operator supplies; not tested. |
-| OfficeRnD, Nexudus, Deskworks, Kisi | NOT BUILT (live sync) | Credentials can be stored; the UI shows "Configured, unverified", never connected. CSV import is the supported path. |
+| OfficeRnD, Nexudus, Deskworks, Kisi | PARTIAL | Reviewed resource imports for OfficeRnD and Nexudus, configurable Deskworks feed, and a Kisi place check. Tested with fixtures only. |
 | HubSpot, Pipedrive, generic CSV | VERIFIED for mapping | Import validation samples (`validate:imports`). |
 | Twilio SMS | PARTIAL | Sends one staff-typed SMS when the workspace has Twilio credentials; no message sent in testing. |
 | Stripe member deposits | PARTIAL | Checkout needs the workspace's Stripe key and the installation's `APP_URL`. The request is covered with a mock provider. |
-| Calendar | NOT BUILT | Tours are not written to any calendar; the UI says so. |
+| Calendar | VERIFIED on local stack | One-way feed creation, subscription and revocation. Third-party refresh intervals vary. |
 | AI | NOT BUILT | No model provider is called. Reply drafts are templates filled from stored fields. |
 | Demo workspace | VERIFIED | `/demo`, synthetic data, labelled, never writes to a database (`isSandboxWorkspace` gates every write). |
 | Fresh install by a new developer | VERIFIED locally (path A) | `docs/INSTALL.md` path A was run end to end on Windows with Docker. Path B (hosted Supabase) not run. |

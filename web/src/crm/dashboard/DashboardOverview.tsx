@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import type {
   AuditLog,
@@ -110,7 +110,9 @@ export function DashboardOverview({
     setActiveTab('leads')
     setSelectedLeadId(leadId)
   }
-  const leadById = (id: string) => leads.find(lead => lead.id === id)
+  const [attentionLimit,setAttentionLimit] = useState(40)
+  const index = useMemo(() => new Map(leads.map(lead => [lead.id,lead])),[leads])
+  const leadById = (id: string) => index.get(id)
 
   const attention: AttentionItem[] = []
 
@@ -309,7 +311,7 @@ export function DashboardOverview({
                 </div>
               ) : (
                 <div className="crm-rows">
-                  {attention.map(item => (
+                  {attention.slice(0,attentionLimit).map(item => (
                     <div className="crm-row" key={item.key}>
                       <div className="crm-row-main">
                         <div className="crm-row-title">
@@ -321,6 +323,7 @@ export function DashboardOverview({
                       <div className="crm-actions" style={{ flexShrink: 0 }}>{item.actions}</div>
                     </div>
                   ))}
+                  {attention.length > attentionLimit && <button className="button" onClick={()=>setAttentionLimit(n=>n+40)}>Show more items</button>}
                 </div>
               )}
             </Panel>

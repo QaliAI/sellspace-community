@@ -641,7 +641,7 @@ async function handleIngest(request, response) {
       return;
     }
 
-    const { admin } = await requireWorkspaceMember(request, workspaceId);
+    const { admin, user } = await requireWorkspaceMember(request, workspaceId);
 
     // A location id from the request must belong to the caller's workspace.
     if (defaultLocationId) {
@@ -658,20 +658,17 @@ async function handleIngest(request, response) {
       }
     }
 
-    const { data: existingLeads, error: queryError } = await admin
-      .from('leads')
-      .select('*')
-      .eq('workspace_id', workspaceId);
-
-    if (queryError) throw queryError;
-
-    const existingEmailMap = {};
-    if (existingLeads) {
-      existingLeads.forEach(lead => {
-        if (lead.email) {
-          existingEmailMap[lead.email.trim().toLowerCase()] = lead;
-        }
-      });
+    const existingEmailMap = Object.create(null);
+    let offset = 0;
+    for (;;) {
+      const {data, error, count} = await admin.from('leads').select('*',{count:'exact'})
+        .eq('workspace_id',workspaceId).order('id').range(offset,offset+499);
+      if (error) throw error;
+      if (!data || count == null) throw new Error('Incomplete lead read.');
+      for (const lead of data) if (lead.email) existingEmailMap[lead.email.trim().toLowerCase()] = lead;
+      offset += data.length;
+      if (offset === count) break;
+      if (!data.length || offset > count) throw new Error('Leads changed during import.');
     }
 
     const recordsToUpsert = [];
@@ -748,20 +745,13 @@ async function handleIngest(request, response) {
       }
     });
 
-    if (recordsToUpsert.length > 0) {
-      const { error: upsertError } = await admin
-        .from('leads')
-        .upsert(recordsToUpsert);
-      if (upsertError) throw upsertError;
-    }
-
-    if (batchId && batchId !== 'local-draft') {
-      const { error: batchUpdateError } = await admin
-        .from('import_batches')
-        .update({ status: 'Imported' })
-        .eq('id', batchId)
-        .eq('workspace_id', workspaceId);
-      if (batchUpdateError) console.warn('Could not update import batch status:', batchUpdateError);
+    const { error: saveError } = await admin.rpc('apply_lead_import', {
+      p_workspace: workspaceId, p_actor: user.id, p_batch: batchId && batchId !== 'local-draft' ? batchId : null,
+      p_records: recordsToUpsert, p_undo: false,
+    });
+    if (saveError) {
+      if (saveError.code === 'PT409') return response.status(409).json({message:'Records changed or this batch was processed. Refresh before importing again.'});
+      throw saveError;
     }
 
     response.status(200).json({
@@ -793,27 +783,12 @@ async function handleRollback(request, response) {
       return;
     }
 
-    const { admin } = await requireWorkspaceMember(request, workspaceId);
+    const { admin, user } = await requireWorkspaceMember(request, workspaceId);
 
-    // Delete leads that were newly imported in this batch
-    const { error: deleteError } = await admin
-      .from('leads')
-      .delete()
-      .eq('workspace_id', workspaceId)
-      .eq('customFields->>importBatchId', batchId);
-
-    if (deleteError) throw deleteError;
-
-    // Update batch status to Rolled Back
-    const { error: batchUpdateError } = await admin
-      .from('import_batches')
-      .update({ status: 'Rolled Back' })
-      .eq('id', batchId)
-      .eq('workspace_id', workspaceId);
-
-    if (batchUpdateError) {
-      console.warn('Could not update import batch status to Rolled Back:', batchUpdateError);
-    }
+    const {error} = await admin.rpc('apply_lead_import', {
+      p_workspace: workspaceId, p_actor: user.id, p_batch: batchId, p_records: [], p_undo: true,
+    });
+    if (error) throw error;
 
     response.status(200).json({
       status: 'success',

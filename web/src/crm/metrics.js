@@ -471,7 +471,8 @@ export function filterAndSortLeads(leads, options = {}, context = {}) {
     }
     sorted.sort((a, b) => rank(a) - rank(b) || byName(a, b))
   } else {
-    const key = lead => lastActivityDate(lead) || ''
+    const dates = new Map(filtered.map(lead => [lead, lastActivityDate(lead) || '']))
+    const key = lead => dates.get(lead)
     sorted.sort((a, b) => (sort === 'oldest' ? key(a).localeCompare(key(b)) : key(b).localeCompare(key(a))) || byName(a, b))
   }
   return sorted

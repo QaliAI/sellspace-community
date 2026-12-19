@@ -72,12 +72,12 @@ For sign-ups outside your Supabase team's email addresses, configure SMTP on you
 
 ## First steps in the CRM
 
-- The setup wizard names your brand and first location. The "simulate import" preview in step 4 is optional and never writes to a real workspace.
+- The setup wizard names your brand and first location. Use the separate demo for sample data.
 - Import real data under **Import & Migration**. `docs/demo/community-sample-leads.csv` is a safe synthetic file to try.
 - Use **Leads → Export CSV** to download the visible results after applying search and filters. Use a database backup for full workspace data.
 - In **Team**, make an invitation link and send it to the intended operator. Ask them to use the same email address when signing in or creating their account.
 - Website forms: create an ingestion credential (owner or admin) and post leads to `/api/webhooks/leads`. See the README.
-- Provider credentials (OfficeRnD, Nexudus, Deskworks, Kisi, Twilio, Stripe) are entered under **Integrations** and stored on the server. Live sync with workspace platforms is not built; use CSV import.
+- Provider credentials (OfficeRnD, Nexudus, Deskworks, Kisi, Twilio, Stripe) are entered under **Integrations** and stored on the server. Review provider access below before enabling an integration.
 
 ## Checks
 
@@ -119,18 +119,33 @@ Community CI also verifies a fresh install with email confirmation. It runs Post
 3. Apply any migration in `web/supabase/migrations/` that your database has not had, in filename order. Migrations in this repository are written to be safe to re-run, but read each one first.
 4. Redeploy the API and frontend together. Run `npm run test:api` before deploying.
 
-## Provider credentials in 0.2.1
+## Provider credentials
 
 Before saving provider settings, generate a key once with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Store it as `SELLSPACE_VAULT_KEY` on the API server only. Use the same value across deployments of this installation. Never commit it, prefix it with VITE or replace it without re-encrypting the records. Losing the key prevents reading encrypted settings.
 
 New saves encrypt each provider field with AES-256-GCM. Existing plaintext fields remain readable until a workspace owner saves the integration settings again. Earlier backups still contain those values. The outbound webhook URL is a separate branding setting and is outside this vault.
 
+
+### Optional connections
+
+- Under **Integrations**, owners can save keys. Owners and admins can preview resources. For [OfficeRnD](https://developer.officernd.com/reference/resourcescontroller_getitems_apiv2), grant the app `flex.space.resources.read` and enter your organization slug. For [Nexudus](https://learn.nexudus.com/rest-api/spaces/get-resources.md), use a resource-read bearer token and replace it when it expires.
+- Select a resource and confirm its type, availability, capacity and monthly rate for the default location. The source stays unchanged. Provider access has been tested with fixtures only.
+- Deskworks requires a site-specific feed. Pin `DESKWORKS_INVENTORY_URL` to an HTTPS endpoint under `satellitedeskworks.com` or `mydeskworks.com`. The hostname entered in the vault must match exactly. This adapter expects bearer authentication and a JSON array of objects with `id`, `name`, `type` and `capacity` fields. Use CSV unless your provider confirms this contract.
+- [Kisi](https://docs.kisi.io/platform/apis/get_started/add_necessary_headers/) checks whether your API key can read a specific place. No access commands are sent.
+- **Tours → Subscribe to tour calendar** generates a URL for one staff account. Subscribe by URL in your calendar app. Times follow the calendar's local time zone. Updates run one way at the calendar provider's refresh interval. The feed contains times and anonymous event IDs. Protect the URL like a password, redact query strings from logs, and revoke or rotate it if shared. Removing a member deletes their subscription.
+- Viewers can read workspace data including contact details. Only grant this role to trusted staff. Reload after role changes. Database policies apply immediately.
+
 ## Backup and restore
 
-SellSpace keeps all workspace data in Postgres. Back up the `public` schema (CRM data) and the `auth` schema (user accounts) together; one without the other leaves workspaces without owners or users without workspaces.
+Hosted Supabase operators should enable the provider's scheduled backups and use its managed restore process. The following tools target self-managed installations. They require matching Postgres tools, Supabase roles and a trusted administrator with privileges to restore ownership and grants. The archive includes both `auth` and `public`. Keep the vault key, server settings and any external files separately.
 
-- Hosted Supabase: use the project's scheduled backups, and take a manual `pg_dump` before upgrades: `pg_dump --format=custom --schema=public --schema=auth "<connection string>" > sellspace.dump`
-- Local stack: the same command against `LOCAL_DB_URL`. This stack is for evaluation and development. Both `--reset` and the stop command discard its data.
-- Restore into an empty project with `pg_restore --clean --if-exists --no-owner --dbname "<connection string>" sellspace.dump`, then sign in and confirm a workspace's leads load.
-- Protect database backups and store the separate vault key in your secret manager. Test restoration off the production system before relying on the backup.
-- Browser storage holds UI preferences and the demo workspace only; it is not a backup.
+Set standard Postgres environment settings including `PGDATABASE` and a protected password file, or set `SELLSPACE_PG_CONTAINER=sellspace-local-db` for the disposable local stack. Set `SELLSPACE_BACKUP_DIR` to a private encrypted volume outside the source tree. Archives contain accounts and customer data.
+
+- `npm run backup` writes a timestamped custom archive and checks its table of contents before publishing the filename.
+- `npm run backup:watch` runs immediately and every 24 hours. Configure `SELLSPACE_BACKUP_HOURS` between 1 and 168. Run under a process supervisor on an always-on host. Monitor nonzero exits. Set retention and offsite replication on your storage provider. A Vercel deployment alone cannot run this worker.
+- For a drill, use a separate test cluster with the same Supabase roles and extensions. Set `SELLSPACE_RESTORE_DB=sellspace_restore_drill1` to a new name, then `npm run restore -- /path/to/archive.dump`. The utility refuses to reuse an existing database. Only restore trusted archives. Compare account, membership, lead and proposal counts. Verify policies, sign-in and workspace access before switching traffic.
+- CI exercises a restore into a fresh database on the disposable Docker stack. Never use the disposable stack's reset or stop command on data you need.
+
+## Large lists
+
+Run `node scripts/benchmark.mjs 50000` for a synthetic calculation, search, sort and export check. The client retrieves records in pages and retains workspace data in memory. Measure your network and device limits before a large migration.

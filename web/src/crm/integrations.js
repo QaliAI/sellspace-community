@@ -25,25 +25,25 @@ export const INTEGRATION_STATES = {
 export const INTEGRATIONS = [
   {
     id: 'officernd', name: 'OfficeRnD', category: 'Workspace platform', kind: 'provider', vaultKey: 'officerndConnected',
-    works: 'Credentials can be stored server-side. Live sync is not built.',
+    works: 'Preview OfficeRnD resources by organization slug with a read-only OAuth scope. Review each space before adding it.',
     alternative: 'Export members or leads from OfficeRnD and use Import & Migration (OfficeRnD field mapping included).',
     fees: 'OfficeRnD subscription and API access are billed by OfficeRnD.',
   },
   {
     id: 'nexudus', name: 'Nexudus', category: 'Workspace platform', kind: 'provider', vaultKey: 'nexudusConnected',
-    works: 'Credentials can be stored server-side. Live sync is not built.',
+    works: 'Preview Nexudus resources using a bearer token with resource read access. Replace expired tokens here.',
     alternative: 'Export a CSV from Nexudus and use Import & Migration.',
     fees: 'Nexudus subscription is billed by Nexudus.',
   },
   {
     id: 'deskworks', name: 'Satellite Deskworks', category: 'Workspace platform', kind: 'provider', vaultKey: 'deskworksConnected',
-    works: 'Credentials can be stored server-side. Live sync is not built.',
+    works: 'Requires a site-specific JSON inventory feed pinned in DESKWORKS_INVENTORY_URL. Use CSV if your site has no compatible feed.',
     alternative: 'Export a CSV and use Import & Migration.',
     fees: 'Deskworks subscription is billed by Deskworks.',
   },
   {
     id: 'kisi', name: 'Kisi access control', category: 'Access control', kind: 'provider', vaultKey: 'kisiConnected',
-    works: 'Credentials can be stored server-side. SellSpace sends no door or access commands.',
+    works: 'Check that your key can read the selected Kisi place. SellSpace sends no door or access commands.',
     alternative: 'Manage access in Kisi directly.',
     fees: 'Kisi hardware and subscription are billed by Kisi.',
   },
@@ -91,8 +91,8 @@ export const INTEGRATIONS = [
     fees: 'Stripe processing fees apply. SellSpace itself is free and has no paid checkout.',
   },
   {
-    id: 'calendar', name: 'Google or Outlook calendar', category: 'Scheduling', kind: 'none',
-    works: 'Not built. Tours are stored in SellSpace only and no invites are sent.',
+    id: 'calendar', name: 'Google or Outlook calendar', category: 'Scheduling', kind: 'native',
+    works: 'Subscribe by URL under Tours for one-way schedule updates without customer details.',
     alternative: 'Add the tour to your calendar yourself.',
     fees: 'None.',
   },
@@ -116,6 +116,7 @@ export const INTEGRATIONS = [
 export function integrationState(integration, { vault = null, isSandbox = false } = {}) {
   if (integration.kind === 'csv') return 'available_csv'
   if (integration.kind === 'none') return 'coming_later'
+  if (integration.id === 'calendar') return isSandbox ? 'demo_only' : 'config_required'
   if (integration.kind === 'native') return isSandbox ? 'demo_only' : 'config_required'
   if (isSandbox) return 'demo_only'
   const stored = Boolean(integration.vaultKey && vault && vault[integration.vaultKey] === true)

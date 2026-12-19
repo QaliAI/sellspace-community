@@ -37,8 +37,8 @@ test('the demo workspace never shows a working connection', () => {
   }
 })
 
-test('calendar and AI are explicitly not built, and every entry explains itself', () => {
-  assert.equal(integrationState(byId('calendar')), 'coming_later')
+test('calendar requires configuration and AI remains unavailable, and every entry explains itself', () => {
+  assert.equal(integrationState(byId('calendar')), 'config_required')
   assert.equal(integrationState(byId('ai')), 'coming_later')
   for (const integration of INTEGRATIONS) {
     for (const field of ['works', 'alternative', 'fees']) {

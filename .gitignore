@@ -89,3 +89,6 @@ integrations/kimi/*/
 
 # Local verification screenshots (not part of the source release)
 /artifacts/
+
+*.dump
+*.dump.partial

@@ -160,11 +160,15 @@ test('owner signs up, works a lead, and the work persists', async ({ page }) => 
 
   await page.getByRole('button', { name: /Create Multi-Tier Quote/ }).click()
   await page.locator('#betterPriceInput').fill('1450')
+  await page.route('**/rest/v1/rpc/save_workspace_changes*', route => route.abort(), { times: 1 })
+  await page.getByRole('button', { name: 'Save and mark as sent' }).click()
+  await expect(page.getByRole('alert')).toContainText('not saved')
   const [saveQuote] = await Promise.all([
-    page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/rest/v1/proposals')),
-    page.getByRole('button', { name: 'Save and mark as sent' }).click(),
+    page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/rest/v1/rpc/save_workspace_changes')),
+    page.getByRole('button', { name: 'Retry save' }).click(),
   ])
   expect(saveQuote.ok()).toBeTruthy()
+  expect(saveQuote.request().postDataJSON().p_changes).toMatchObject({ proposals: expect.any(Array), leads: expect.any(Array) })
   await page.reload()
   await openLeads(page)
   await page.getByRole('row', { name: new RegExp(leadName) }).click()
@@ -234,6 +238,15 @@ test('an invited operator can sign in and switch between their two workspaces', 
     await page.reload()
     await page.getByRole('button', { name: 'Team', exact: true }).click()
     await expect(page.getByText(rival.email, { exact: true })).toBeVisible()
+    const role = page.getByLabel('Role for ' + rival.email)
+    await role.selectOption('viewer')
+    await expect(role).toHaveValue('viewer')
+    await workspace.selectOption({ label: owner.workspace })
+    await expect(invitee.getByRole('heading', {name:'Read-only workspace'})).toBeVisible()
+    await expect(invitee.getByText(new RegExp(leadName)).first()).toBeVisible()
+    await expect(invitee.getByRole('button', {name:'Add lead'})).toHaveCount(0)
+    await role.selectOption('operator')
+    await expect(role).toHaveValue('operator')
   } finally {
     await invitee.close()
   }
@@ -252,10 +265,10 @@ test('a stale editor cannot overwrite another operator and a failed write can be
       await tab.getByLabel('New note').fill(note)
       await tab.getByRole('button', { name: 'Save note' }).click()
     }
-    await page.route('**/rest/v1/leads?*', route => route.abort(), { times: 1 })
+    await page.route('**/rest/v1/rpc/save_workspace_changes*', route => route.abort(), { times: 1 })
     await addNote(page, 'Confirmed by first editor')
     await expect(page.getByRole('alert')).toContainText('not saved')
-    const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().includes('/rest/v1/leads'))
+    const saved = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/rest/v1/rpc/save_workspace_changes'))
     await page.getByRole('button', { name: 'Retry save' }).click()
     expect((await saved).ok()).toBeTruthy()
     await expect(page.getByRole('alert')).toHaveCount(0)
@@ -269,6 +282,24 @@ test('a stale editor cannot overwrite another operator and a failed write can be
   } finally {
     await second.close()
   }
+})
+
+test('a personal schedule can be subscribed and revoked without sharing contact data', async ({ page }) => {
+  await signIn(page,owner)
+  await page.getByRole('button',{name:'Tours',exact:true}).click()
+  await page.getByText('Subscribe to tour calendar').click()
+  await page.getByRole('button',{name:'Create or replace my link'}).click()
+  const input = page.getByLabel('Calendar subscription URL')
+  await expect(input).toBeVisible()
+  const url = await input.inputValue()
+  const feed = await page.request.get(url)
+  expect(feed.status()).toBe(200)
+  const body = await feed.text()
+  expect(body).toContain('BEGIN:VCALENDAR')
+  expect(body).not.toContain(leadName)
+  await page.getByRole('button',{name:'Revoke my link'}).click()
+  await expect(page.getByText('Calendar link revoked.')).toBeVisible()
+  expect((await page.request.get(url)).status()).toBe(404)
 })
 
 test('password recovery returns to sign-in with the new password', async ({ page }) => {

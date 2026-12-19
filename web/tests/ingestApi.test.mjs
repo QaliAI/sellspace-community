@@ -27,46 +27,21 @@ auth.requireWorkspaceMember = async (_req, workspaceId) => {
   // Mock Supabase admin client methods
   const mockAdmin = {
     from(tableName) {
-      return {
-        select() {
-          return {
-            eq() {
-              // Mock returning existing leads
-              if (tableName === 'leads') {
-                return {
-                  data: [
-                    { id: 'lead-1', email: 'bruce@wayne.com', name: 'Bruce Wayne', company: 'Wayne Enterprises', history: [] }
-                  ],
-                  error: null
-                };
-              }
-              return { data: [], error: null };
-            }
-          };
-        },
-        upsert(records) {
-          upsertedRecords = records;
-          return { error: null };
-        },
-        update(fields) {
-          const updateBuilder = {
-            error: null,
-            eq(col, val) {
-              if (tableName === 'import_batches') {
-                if (col === 'id') updatedBatchId = val;
-                if (col === 'workspace_id') updatedBatchWorkspaceId = val;
-                updatedBatchStatus = fields.status;
-              }
-              return updateBuilder;
-            }
-          };
-          return updateBuilder;
-        }
-      };
+      assert.equal(tableName, 'leads');
+      return {select(){return this}, eq(){return this}, order(){return this}, range(){
+        return {count:1,data:[{id:'lead-1',email:'bruce@wayne.com',name:'Bruce Wayne',company:'Wayne Enterprises',history:[],revision:0}]};
+      }};
+    },
+    rpc(name, params) {
+      assert.equal(name,'apply_lead_import');
+      upsertedRecords=params.p_records;
+      updatedBatchId=params.p_batch;
+      updatedBatchWorkspaceId=params.p_workspace;
+      updatedBatchStatus=params.p_undo ? 'Rolled Back' : 'Imported';
+      return { error:null };
     }
   };
-
-  return { admin: mockAdmin };
+  return { admin: mockAdmin, user:{id:'actor'} };
 };
 
 // 3. Now require the handler

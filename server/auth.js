@@ -65,7 +65,8 @@ async function requireWorkspaceMember(request, workspaceId, options = {}) {
     throw new ApiAuthError(403, 'You do not have access to this workspace.');
   }
 
-  if (Array.isArray(options.roles) && options.roles.length > 0 && !options.roles.includes(membership.role)) {
+  const permitted = options.roles || ['owner', 'admin', 'operator'];
+  if (!permitted.includes(membership.role)) {
     throw new ApiAuthError(403, 'Your workspace role is not permitted for this action.');
   }
 

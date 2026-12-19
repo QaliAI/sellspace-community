@@ -53,6 +53,14 @@ function matches(row, filters) {
 
 function createMockAdmin() {
   return {
+    rpc(name,{p_credential,p_key,p_lead}) {
+      assert.equal(name,'accept_lead_webhook');
+      state.leads.push(p_lead);
+      state.events.push({credential_id:p_credential, workspace_id:p_lead.workspace_id,
+        idempotency_key:p_key,lead_id:p_lead.id,created_at:new Date().toISOString()});
+      state.audits.push({workspace_id:p_lead.workspace_id});
+      return {data:p_lead.id,error:null};
+    },
     from(table) {
       const ctx = { table, filters: [], head: false };
       const api = {

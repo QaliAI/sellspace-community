@@ -52,6 +52,7 @@ export function PipelineView({
   onOpenLead,
   onAddLead,
 }: PipelineViewProps) {
+  const [limits, setLimits] = useState<Record<string,number>>({})
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dropStage, setDropStage] = useState<string | null>(null)
   const [hideEmpty, setHideEmpty] = useState(false)
@@ -195,7 +196,7 @@ export function PipelineView({
                 </header>
 
                 <div className="crm-board-cards">
-                  {stageLeads.map(lead => {
+                  {stageLeads.slice(0, limits[stage] ?? 40).map(lead => {
                     const value = leadMonthlyValue(lead)
                     const quote = leadEventValue(lead)
                     const age = leadAgeDays(lead, today)
@@ -266,6 +267,10 @@ export function PipelineView({
                       </article>
                     )
                   })}
+                  {stageLeads.length > (limits[stage] ?? 40) &&
+                    <button className="button" onClick={() => setLimits(prev => ({...prev, [stage]:(prev[stage] ?? 40)+40}))}>
+                      Show more deals
+                    </button>}
                 </div>
               </div>
             )

@@ -49,6 +49,13 @@ test('tour completion, drafting, and recording delivery are separate actions', a
   await page.getByRole('button', { name: 'Save draft', exact: true }).click()
   await expect(page.getByText('$1100.25/mo', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Pipeline stage')).toHaveValue('Tour Completed')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', {name:'Download PDF'}).first().click()
+  const pdf = await download
+  expect(pdf.suggestedFilename()).toMatch(/Marcus-Holloway.pdf$/)
+  const { readFile } = await import('node:fs/promises')
+  expect((await readFile(await pdf.path())).subarray(0,5).toString()).toBe('%PDF-')
+  await expect(page.getByLabel('Pipeline stage')).toHaveValue('Tour Completed')
   await page.getByRole('button', { name: 'Mark as sent externally' }).click()
   await expect(page.getByLabel('Pipeline stage')).toHaveValue('Agreement/Proposal Sent')
   await expect(page.getByRole('button', { name: 'Mark as sent externally' })).toHaveCount(0)
@@ -67,4 +74,16 @@ test('space CSV keeps cents and zero, and rejects the entire file on a missing r
   for (const [name, price] of [['Test A', '$1,200/mo'], ['Test B', '$0/mo'], ['Test C', '$1,299.95/mo']]) {
     await expect(page.locator('.crm-space-card').filter({ hasText: name })).toContainText(price)
   }
+})
+
+test('walkthrough advances through real workspace views and closes', async ({page}) => {
+  await page.getByRole('button',{name:'Start walkthrough'}).click()
+  const guide = page.getByLabel('Guided demo')
+  await expect(guide).toContainText('Plan your day')
+  await guide.getByText('Next').click()
+  await expect(page.getByRole('row',{name:/Elena Morales/})).toBeVisible()
+  await guide.getByText('Next').click()
+  await expect(page.getByText('Subscribe to tour calendar')).toBeVisible()
+  await guide.getByText('Close guide').click()
+  await expect(guide).toHaveCount(0)
 })
