@@ -199,7 +199,9 @@ export function nextActionForLead(lead, tasks = [], tours = [], today = todayIso
   }
 
   if (!isOpenLead(lead)) return { kind: 'none', label: '', due: null, overdue: false }
-  const suggestion = STAGE_SUGGESTION[lead.status]
+  const suggestion = lead.status === 'New Inquiry' && hasReply(lead)
+    ? 'Follow up on the reply'
+    : STAGE_SUGGESTION[lead.status]
   if (!suggestion) return { kind: 'none', label: '', due: null, overdue: false }
   return { kind: 'suggested', label: suggestion, due: null, overdue: false }
 }
@@ -215,10 +217,10 @@ export function leadFieldValue(lead, key) {
   return customValue(lead, key)
 }
 
-function hasReply(lead) {
-  // An inquiry counts as answered once anything was logged after the first entry.
-  const history = Array.isArray(lead.history) ? lead.history : []
-  return history.length > 1
+export function hasReply(lead) {
+  return (lead.history || []).some(entry =>
+    ['Reply confirmed', 'Twilio accepted SMS', 'Email Sent', 'SMS Sent'].includes(entry.action),
+  )
 }
 
 function groupBy(items, keyOf) {
@@ -309,7 +311,7 @@ export function buildDashboardSummary({
 
   const draftProposals = proposals.filter(proposal => proposal.status === 'Draft')
   const sentProposals = proposals.filter(proposal => proposal.status === 'Sent')
-  const outstandingProposals = [...sentProposals, ...draftProposals]
+  const outstandingProposals = sentProposals
   const outstandingProposalValue = outstandingProposals.reduce((total, proposal) => total + (Number(proposal.monthlyPrice) || 0), 0)
 
   const staleDeals = openLeads

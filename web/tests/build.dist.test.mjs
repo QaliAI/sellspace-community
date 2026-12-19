@@ -23,7 +23,8 @@ test('the entry page loads no script from another site', () => {
 
 test('search engines are asked not to index the CRM', () => {
   assert.match(read('robots.txt'), /Disallow: \//)
-  assert.match(read('index.html'), /<meta name="robots" content="noindex/)
+  const crmPath = existsSync(path.join(dist, 'app/index.html')) ? 'app/index.html' : 'index.html'
+  assert.match(read(crmPath), /<meta name="robots" content="noindex/)
 })
 
 test('the logo and favicon are in the build', () => {

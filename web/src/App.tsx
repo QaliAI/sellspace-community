@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
-import { capturePendingInvite } from './crm/team/teamSession'
+import { capturePendingInvite, signOutEverywhereLocal } from './crm/team/teamSession'
 import CrmPortal from './CrmPortal'
 import { ErrorBoundary } from './ErrorBoundary'
 import AuthPortal from './AuthPortal'
@@ -15,13 +15,6 @@ type BrandedWorkspace = { id: string; name: string }
 const demoAuthSession: AuthSession = {
   user: { id: 'mock-user-uuid-99999', email: 'demo@sellspace.ai' },
   workspaceId: 'mock-workspace-uuid-12345',
-}
-
-function startDemoSession() {
-  localStorage.setItem('sellspace_auth_session', JSON.stringify(demoAuthSession))
-  localStorage.setItem('sellspace_onboarding_complete', 'true')
-  localStorage.setItem('sellspace_demo_mode', 'true')
-  return demoAuthSession
 }
 
 function savedSession(): AuthSession | null {
@@ -78,14 +71,50 @@ function useBrandedWorkspace(enabled: boolean) {
   return workspace
 }
 
+// Supabase removes the fragment after exchanging the recovery link.
+const recoveryLink = new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery'
+
+function PasswordRecovery() {
+  const [password, setPassword] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  return <div className="crm-app crm-auth"><main className="crm-auth-card">
+    <h1>Choose a new password</h1>
+    <form className="crm-auth-form" onSubmit={async event => {
+      event.preventDefault()
+      if (!supabase || busy) return
+      setBusy(true)
+      try {
+        const { error } = await supabase.auth.updateUser({ password })
+        if (error) throw error
+        await signOutEverywhereLocal()
+        window.location.replace('/app')
+      } catch {
+        setMessage('Could not update your password. Check the password requirements or request a fresh link.')
+        setBusy(false)
+      }
+    }}>
+      <label className="crm-field">New password
+        <input className="crm-input" autoComplete="new-password" type="password" minLength={8} required
+          value={password} onChange={event => setPassword(event.target.value)} />
+      </label>
+      <button type="submit" className="button primary" disabled={busy}>Update password</button>
+      {message && <p role="alert">{message}</p>}
+      <a href="/app">Back to sign in</a>
+    </form>
+  </main></div>
+}
+
 export default function App() {
   const [pathname] = useState(currentPath)
   const isDemo = pathname.startsWith('/demo')
   const isCrm = isDemo || pathname.startsWith('/app')
   // Move an invitation token from the URL fragment into storage before anything renders.
   useState(() => (isCrm && !isDemo ? capturePendingInvite() : null))
-  const [session, setSession] = useState<AuthSession | null>(() => (isDemo ? startDemoSession() : savedSession()))
+  const [session, setSession] = useState<AuthSession | null>(() => (isDemo ? demoAuthSession : savedSession()))
   const brandedWorkspace = useBrandedWorkspace(isCrm && !isDemo)
+
+  if (isCrm && !isDemo && supabase && recoveryLink) return <PasswordRecovery />
 
   if (!isCrm && PublicSite) {
     return (

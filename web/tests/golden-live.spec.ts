@@ -138,8 +138,9 @@ test('owner signs up, works a lead, and the work persists', async ({ page }) => 
   await page.getByRole('button', { name: 'Schedule Tour Appointment' }).click()
   await expect(page.locator('.crm-row').filter({ hasText: leadName }).first()).toBeVisible()
 
-  // Let the debounced writes finish, then reload.
+  // Wait for writes before checking the data from a fresh read.
   await page.waitForTimeout(2500)
+  await expect(page.getByRole('alert')).toHaveCount(0)
   await page.reload()
   await openLeads(page)
   await page.getByRole('row', { name: new RegExp(leadName) }).click()
@@ -167,7 +168,7 @@ test('owner signs up, works a lead, and the work persists', async ({ page }) => 
   await page.reload()
   await openLeads(page)
   await page.getByRole('row', { name: new RegExp(leadName) }).click()
-  await expect(page.getByText('ACTIVE MULTI-OPTION PROPOSAL', { exact: true })).toBeVisible()
+  await expect(page.getByText('MULTI-OPTION PROPOSAL', { exact: true })).toBeVisible()
   await expect(page.getByText('$1450/mo', { exact: true })).toBeVisible()
 
   expect(errors.filter(text => /not saved|Saving .* failed/i.test(text))).toEqual([])
@@ -236,4 +237,64 @@ test('an invited operator can sign in and switch between their two workspaces', 
   } finally {
     await invitee.close()
   }
+})
+
+test('a stale editor cannot overwrite another operator and a failed write can be retried', async ({ page, browser }) => {
+  await signIn(page, owner)
+  const second = await browser.newPage()
+  try {
+    await signIn(second, owner)
+    for (const tab of [page, second]) {
+      await openLeads(tab)
+      await tab.getByRole('row', { name: new RegExp(leadName) }).click()
+    }
+    const addNote = async (tab: Page, note: string) => {
+      await tab.getByLabel('New note').fill(note)
+      await tab.getByRole('button', { name: 'Save note' }).click()
+    }
+    await page.route('**/rest/v1/leads?*', route => route.abort(), { times: 1 })
+    await addNote(page, 'Confirmed by first editor')
+    await expect(page.getByRole('alert')).toContainText('not saved')
+    const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().includes('/rest/v1/leads'))
+    await page.getByRole('button', { name: 'Retry save' }).click()
+    expect((await saved).ok()).toBeTruthy()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await addNote(second, 'Conflicting note')
+    await expect(second.getByRole('alert')).toContainText('Another operator')
+    await page.reload()
+    await openLeads(page)
+    await page.getByRole('row', { name: new RegExp(leadName) }).click()
+    await expect(page.locator('.crm-timeline')).toContainText('Confirmed by first editor')
+    await expect(page.locator('.crm-timeline')).not.toContainText('Conflicting note')
+  } finally {
+    await second.close()
+  }
+})
+
+test('password recovery returns to sign-in with the new password', async ({ page }) => {
+  test.skip(!mailpit, 'Requires the disposable local inbox')
+  await page.goto(base + '/app')
+  await page.getByRole('button', { name: 'Forgot password?' }).click()
+  await page.getByLabel('Work email').fill(owner.email)
+  await page.getByRole('button', { name: 'Email reset link' }).click()
+  await expect(page.getByRole('status')).toContainText('check your inbox')
+  let recovery = ''
+  await expect.poll(async () => {
+    const search = new URL('/api/v1/search', mailpit!)
+    search.searchParams.set('query', 'to:' + owner.email)
+    const result = await (await page.request.get(search.href)).json()
+    for (const entry of result.messages ?? []) {
+      const msg = await (await page.request.get(new URL('/api/v1/message/' + entry.ID, mailpit!).href)).json()
+      const link = msg.HTML.match(/href="([^"]+\/auth\/v1\/verify\?[^"]+)"/)?.[1]?.replaceAll('&amp;', '&')
+      if (link && new URL(link).searchParams.get('type') === 'recovery') recovery = link
+    }
+    return Boolean(recovery)
+  }).toBe(true)
+  expect(new URL(recovery).hostname).toBe('127.0.0.1')
+  await page.goto(recovery)
+  const changed = { ...owner, password: owner.password + '-updated' }
+  await page.getByLabel('New password').fill(changed.password)
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await expect(page.getByLabel('Work email')).toBeVisible()
+  await signIn(page, changed)
 })

@@ -6,6 +6,16 @@ Run SellSpace locally or self-host it on your own infrastructure under the **Apa
 
 ---
 
+[Try the sample workspace](https://www.sellspace.ai/demo) · [Installation](docs/INSTALL.md) · [Release history](https://github.com/QaliAI/sellspace-community/releases)
+
+![SellSpace daily dashboard with sample inquiries, follow-ups and tours](docs/release/screenshots/after-desktop-dashboard.jpg)
+
+### Upgrading to 0.2.1
+
+Back up your database and run [the record revision migration](web/supabase/migrations/20261219010000_record_revisions.sql) before deploying the new client. Set the server-only vault key described in [the install guide](docs/INSTALL.md) before saving integration settings. Refresh all staff sessions after upgrading.
+
+Review prices from previous space imports and compare older automatic proposal entries with your correspondence. The upgrade leaves historical quotes and activity untouched.
+
 ## Why SellSpace Community?
 
 Generic CRMs make coworking operators fight contact tables that do not understand private offices, dedicated desks, meeting rooms, tours, or occupancy. SellSpace gives community managers and sales teams a clean, focused daily workspace:
@@ -40,6 +50,10 @@ Use the [Community repository](https://github.com/QaliAI/sellspace-community) fo
 **[docs/DEPLOY.md](docs/DEPLOY.md)** walks through running SellSpace on your own Supabase and Vercel accounts in about 30 minutes. You bring your own database, hosting and keys; SellSpace never holds your data.
 
 ---
+
+## Quick demo without a database
+
+With Node 22 or 24, run `npm ci --prefix web` and `npm run dev --prefix web`, then visit `/demo` on the printed local address. Use sample records only. Refresh to reset.
 
 ## Quick Start (Local Docker — 3 Steps)
 

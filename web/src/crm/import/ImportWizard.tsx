@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react'
 import { buildImport, type ImportResult } from '../../leadImport'
 import { generateImportIntelligence } from '../../importIntelligence'
-import { NORMALIZED_FIELDS_OPTIONS } from '../constants'
+import { NORMALIZED_FIELDS_OPTIONS } from './fieldOptions'
 import { getApiAuthHeaders, isSandboxWorkspace } from '../helpers'
 import { runClientSideIngest, runClientSideStagePreview } from '../importHelpers'
 import type { Lead, Tour, InventoryUnit } from '../types'
@@ -325,7 +325,6 @@ export function ImportWizard({
           importLocationId
         )
         setLeads(localResult.updatedLeadsList)
-        localStorage.setItem('crm_leads', JSON.stringify(localResult.updatedLeadsList))
         resultSummary = localResult.summary
       }
 

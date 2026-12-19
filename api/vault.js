@@ -1,3 +1,4 @@
+const { openSecret, sealVault } = require('../server/providerSecrets');
 /* global console */
 const {
   getRequestWorkspaceId,
@@ -17,7 +18,7 @@ function readRequestBody(request) {
 }
 
 function preserveSecret(incoming, existingValue) {
-  return MASK_VALUES.has(incoming) ? existingValue : incoming;
+  return !incoming || MASK_VALUES.has(incoming) ? existingValue : incoming;
 }
 
 function getAction(request) {
@@ -87,6 +88,13 @@ module.exports = async function handler(request, response) {
         throw readError;
       }
 
+      if (!process.env.SELLSPACE_VAULT_KEY) {
+        response.status(503).json({ status: 'error', message: 'Configure SELLSPACE_VAULT_KEY on the server before saving provider credentials.' });
+        return;
+      }
+      for (const [field, value] of Object.entries(existing || {})) {
+        existing[field] = openSecret(workspaceId, field, value);
+      }
       const merged = {
         workspace_id: workspaceId,
         officernd_client_id: preserveSecret(secrets.officerndClientId, existing?.officernd_client_id),
@@ -105,7 +113,7 @@ module.exports = async function handler(request, response) {
 
       const { error: upsertErr } = await admin
         .from('operator_vault')
-        .upsert(merged);
+        .upsert(sealVault(merged));
 
       if (upsertErr) {
         throw upsertErr;

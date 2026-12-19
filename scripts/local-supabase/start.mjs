@@ -113,6 +113,7 @@ if (confirmEmail) {
     '-e', `GOTRUE_SMTP_HOST=${MAIL}`, '-e', 'GOTRUE_SMTP_PORT=1025',
     '-e', 'GOTRUE_SMTP_ADMIN_EMAIL=sellspace@example.test',
     '-e', 'GOTRUE_MAILER_URLPATHS_CONFIRMATION=/auth/v1/verify',
+    '-e', 'GOTRUE_MAILER_URLPATHS_RECOVERY=/auth/v1/verify',
   )
   await waitFor(async () => {
     try { return (await fetch(`http://127.0.0.1:${MAIL_PORT}/livez`)).ok } catch { return false }

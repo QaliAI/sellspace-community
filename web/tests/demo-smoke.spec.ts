@@ -42,6 +42,7 @@ test('operator can navigate across all 9 real CRM sections cleanly', async ({ pa
   await expect(page.locator('strong').filter({ hasText: 'Private Office 101 (The Vault)' })).toBeVisible()
   await page.getByRole('button', { name: '+ Add space' }).click()
   await page.getByPlaceholder('e.g. Private Office 204').fill('Private Office 309')
+  await page.getByLabel('Monthly rate ($/mo)').fill('1250')
   await page.getByRole('button', { name: 'Save space' }).click()
   await expect(page.locator('strong').filter({ hasText: 'Private Office 309' })).toBeVisible()
 

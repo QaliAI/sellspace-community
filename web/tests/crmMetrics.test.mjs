@@ -77,7 +77,7 @@ test('dashboard: an empty workspace reports zeros and no invented rates', () => 
 test('dashboard: counts, projected and won revenue come from stored records only', () => {
   const leads = [
     lead({ id: 'new', status: 'New Inquiry', interest: 'Virtual Office', teamSize: 1, history: [{ date: TODAY, action: 'Inquiry Captured', note: '' }] }),
-    lead({ id: 'answered', status: 'New Inquiry', interest: 'Virtual Office', teamSize: 1, history: [{ date: '2026-05-28', action: 'Inquiry Captured', note: '' }, { date: TODAY, action: 'Note', note: 'Called back' }] }),
+    lead({ id: 'answered', status: 'New Inquiry', interest: 'Virtual Office', teamSize: 1, history: [{ date: '2026-05-28', action: 'Inquiry Captured', note: '' }, { date: TODAY, action: 'Reply confirmed', note: 'Called back' }] }),
     lead({ id: 'stale', status: 'Tour Completed', customFields: { budget: '2000' }, history: [{ date: '2026-05-01', action: 'Tour Completed', note: '' }] }),
     lead({ id: 'won', status: 'Won - Active Member', interest: 'Dedicated Desk', teamSize: 1, source: 'Broker' }),
     lead({ id: 'lost', status: 'Lost', source: 'Broker' }),

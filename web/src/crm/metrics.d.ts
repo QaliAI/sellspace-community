@@ -143,3 +143,5 @@ export function filterAndSortLeads(
 export function formatMoney(amount: number): string
 export function formatShortDate(value: unknown): string
 export function relativeDay(value: unknown, today?: string): string
+
+export function hasReply(lead: Lead): boolean

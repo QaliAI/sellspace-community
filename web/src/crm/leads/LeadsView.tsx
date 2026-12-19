@@ -14,6 +14,7 @@ import {
   isWonLead,
   lastActivityDate,
   leadFieldValue,
+  hasReply,
   leadLocationName,
   leadEventValue,
   leadMonthlyValue,
@@ -25,6 +26,7 @@ import {
 } from '../metrics'
 
 export interface LeadsViewProps {
+  isSample: boolean;
   leads: Lead[];
   setLeads: React.Dispatch<React.SetStateAction<Lead[]>>;
   tours: Tour[];
@@ -47,7 +49,7 @@ export interface LeadsViewProps {
   aiDraftMessage: string | null;
   stripePaymentLinks: Record<string, string>;
   setStripePaymentLinks: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  handleUpdateProposalStatus: (proposalId: string, newStatus: 'Accepted' | 'Declined') => void;
+  handleUpdateProposalStatus: (proposalId: string, newStatus: 'Sent' | 'Accepted' | 'Declined') => void;
   handleAddManualLead: (e: React.FormEvent) => void;
   setActiveTab: (tab: string) => void;
   tasks?: CrmTask[];
@@ -128,6 +130,7 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export function LeadsView({
+  isSample,
   leads,
   setLeads,
   tours,
@@ -163,6 +166,7 @@ export function LeadsView({
     if (onNotify) onNotify(message, tone)
   }
   // Tiny local states for LeadsView internal features
+  const [deposit, setDeposit] = useState('')
   const [stripeGeneratingForLeadId, setStripeGeneratingForLeadId] = useState<string | null>(null)
   const [enrichingLeadId, setEnrichingLeadId] = useState<string | null>(null)
   const [twilioSmsTexts, setTwilioSmsTexts] = useState<Record<string, string>>({})
@@ -180,6 +184,7 @@ export function LeadsView({
 
   useEffect(() => {
     setEditDraft(null)
+    setDeposit('')
     setNoteText('')
     setTaskTitle('')
     setTaskDue('')
@@ -788,7 +793,7 @@ export function LeadsView({
                 <div className="crm-section">
                 {/* Micro Actions Panel (Stripe and Twilio integrations) */}
                 <section style={{ display: 'grid', gap: '14px', borderTop: '1px solid var(--line)', paddingTop: '16px', marginBottom: '20px' }}>
-                  <h4 style={{ margin: 0, fontSize: '14px', fontWeight: '800' }}>Operational Integrations</h4>
+                  <h4 style={{ margin: 0, fontSize: '14px', fontWeight: '800' }}>Operational Integrations{isSample ? ' (disabled in demo)' : ''}</h4>
                   
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                     
@@ -799,6 +804,9 @@ export function LeadsView({
                         <span style={{ fontSize: '9px', padding: '2px 6px', background: 'rgba(54, 162, 235, 0.1)', color: 'rgb(54, 162, 235)', borderRadius: '4px', fontWeight: '800' }}>STRIPE</span>
                       </div>
                       
+                      {!stripePaymentLinks[lead.id] && <label className="crm-field">Deposit amount ($)
+                        <input type="number" className="crm-input" min="0.01" step="0.01" value={deposit} onChange={e => setDeposit(e.target.value)} />
+                      </label>}
                       {stripePaymentLinks[lead.id] ? (
                         <div style={{ display: 'grid', gap: '8px' }}>
                           <div style={{ display: 'flex', gap: '6px' }}>
@@ -865,7 +873,7 @@ export function LeadsView({
                         <button
                           type="button"
                           className="button small primary"
-                          disabled={stripeGeneratingForLeadId === lead.id}
+                          disabled={isSample || stripeGeneratingForLeadId === lead.id || !/^\d+(?:\.\d{1,2})?$/.test(deposit) || Number(deposit) <= 0}
                           onClick={async () => {
                             setStripeGeneratingForLeadId(lead.id);
                             const headers = await getApiAuthHeaders();
@@ -877,7 +885,7 @@ export function LeadsView({
                                 leadId: lead.id,
                                 leadName: lead.name,
                                 leadEmail: lead.email,
-                                amount: 1200
+                                amount: Number(deposit)
                               })
                             })
                             .then(res => res.json())
@@ -940,7 +948,9 @@ export function LeadsView({
                         <button
                           type="button"
                           className="button small primary"
+                          disabled={isSample}
                           onClick={async () => {
+                            if (isSample) return
                             const smsText = twilioSmsTexts[lead.id];
                             if (!smsText || !smsText.trim()) {
                               notify('Type an SMS message first.', 'warn');
@@ -1007,6 +1017,13 @@ export function LeadsView({
                     </div>
                   </div>
 
+                  {lead.status === 'New Inquiry' && (hasReply(lead)
+                    ? <p>Reply recorded</p>
+                    : <button type="button" className="button small" onClick={() => {
+                        setLeads(prev => prev.map(item => item.id === lead.id && !hasReply(item) ? {
+                          ...item, history: [...item.history, { date: today, action: 'Reply confirmed', note: 'Staff confirmed they replied outside SellSpace.' }],
+                        } : item))
+                      }}>Mark replied</button>)}
                   {aiDraftMessage ? (
                     <div style={{ display: 'grid', gap: '10px' }}>
                       <textarea 
@@ -1046,7 +1063,7 @@ export function LeadsView({
                         return (
                           <div key={prop.id} style={{ border: '1px solid rgba(53, 213, 182, 0.3)', borderRadius: '10px', background: '#fff', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
                             <div style={{ background: 'var(--green-soft)', padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--line)' }}>
-                              <span style={{ fontSize: '12px', fontWeight: '800', color: 'var(--green-dark)' }}>ACTIVE MULTI-OPTION PROPOSAL</span>
+                              <span style={{ fontSize: '12px', fontWeight: '800', color: 'var(--green-dark)' }}>MULTI-OPTION PROPOSAL</span>
                               <span style={{ fontSize: '11px', background: prop.status === 'Accepted' ? 'var(--green)' : prop.status === 'Declined' ? '#ef4444' : '#94a3b8', color: '#fff', padding: '2px 8px', borderRadius: '12px', fontWeight: '800' }}>
                                 {prop.status}
                               </span>
@@ -1055,30 +1072,36 @@ export function LeadsView({
                               {/* 3 Option Columns */}
                               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', textAlign: 'center' }}>
                                 {/* Good Option */}
+                                {(!prop.tiers || prop.tiers.includes('good')) && (
                                 <div style={{ border: '1px solid var(--line)', borderRadius: '8px', padding: '8px', background: '#f8fafc' }}>
                                   <span style={{ fontSize: '10px', fontWeight: '800', color: 'var(--muted)', display: 'block', textTransform: 'uppercase' }}>Good Tier</span>
                                   <strong style={{ fontSize: '12px', display: 'block', margin: '4px 0', color: 'var(--charcoal)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{goodUnit?.name || 'Option A'}</strong>
                                   <span style={{ fontSize: '14px', fontWeight: '950', color: 'var(--green-dark)' }}>${prop.goodPrice}/mo</span>
                                 </div>
+                                )}
                                 {/* Better Option */}
+                                {(!prop.tiers || prop.tiers.includes('better')) && (
                                 <div style={{ border: '1.5px solid var(--aqua)', borderRadius: '8px', padding: '8px', background: '#effcfb', position: 'relative' }}>
                                   <span style={{ position: 'absolute', top: '-7px', left: '50%', transform: 'translateX(-50%)', background: 'var(--aqua)', color: '#fff', fontSize: '8px', padding: '1px 5px', borderRadius: '4px', fontWeight: '800' }}>BEST VALUE</span>
                                   <span style={{ fontSize: '10px', fontWeight: '800', color: 'var(--muted)', display: 'block', textTransform: 'uppercase' }}>Better Tier</span>
                                   <strong style={{ fontSize: '12px', display: 'block', margin: '4px 0', color: 'var(--charcoal)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{betterUnit?.name || 'Option B'}</strong>
                                   <span style={{ fontSize: '14px', fontWeight: '950', color: 'var(--aqua-dark)' }}>${prop.betterPrice}/mo</span>
                                 </div>
+                                )}
                                 {/* Best Option */}
+                                {(!prop.tiers || prop.tiers.includes('best')) && (
                                 <div style={{ border: '1px solid var(--line)', borderRadius: '8px', padding: '8px', background: '#f8fafc' }}>
                                   <span style={{ fontSize: '10px', fontWeight: '800', color: 'var(--muted)', display: 'block', textTransform: 'uppercase' }}>Best Tier</span>
                                   <strong style={{ fontSize: '12px', display: 'block', margin: '4px 0', color: 'var(--charcoal)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{bestUnit?.name || 'Option C'}</strong>
                                   <span style={{ fontSize: '14px', fontWeight: '950', color: 'var(--green-dark)' }}>${prop.bestPrice}/mo</span>
                                 </div>
+                                )}
                               </div>
 
-                              {prop.introductoryPrice && (
+                              {prop.introductoryPrice != null && (
                                 <div style={{ fontSize: '12px', background: 'var(--c-ok-soft)', border: '1px solid var(--c-accent-border)', padding: '8px 10px', borderRadius: '6px', color: 'var(--c-ok)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                   <span>Introductory Offer</span>
-                                  <strong>${prop.introductoryPrice}/mo (First 3 Months)</strong>
+                                  <strong>${prop.introductoryPrice}/mo</strong>
                                 </div>
                               )}
 
@@ -1089,9 +1112,14 @@ export function LeadsView({
                               )}
 
                               <div style={{ fontSize: '11px', color: 'var(--muted)' }}>
-                                Valid until {prop.validUntil} &bull; {prop.details}
+                                {prop.validUntil ? 'Valid until ' + prop.validUntil : 'No expiry set'} &bull; {prop.details}
                               </div>
 
+                              {prop.status === 'Draft' && (
+                                <button type="button" className="button small" onClick={() => handleUpdateProposalStatus(prop.id, 'Sent')}>
+                                  Mark as sent externally
+                                </button>
+                              )}
                               {prop.status === 'Sent' && (
                                 <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
                                   <button type="button" className="button small secondary" onClick={() => handleUpdateProposalStatus(prop.id, 'Declined')} style={{ flexGrow: 1, minHeight: '30px', fontSize: '11px' }}>
@@ -1118,7 +1146,7 @@ export function LeadsView({
                     <button
                       type="button"
                       className="button small"
-                      disabled={enrichingLeadId === lead.id}
+                      disabled={isSample || enrichingLeadId === lead.id}
                       onClick={() => {
                         setEnrichingLeadId(lead.id);
                         void (async () => {

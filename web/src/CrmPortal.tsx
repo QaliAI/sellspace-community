@@ -1,7 +1,8 @@
+import { createWriter, loadWorkspace } from './crm/recordStore'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { supabase } from './supabaseClient'
 import { operationsContact, sourceRepositoryUrl } from './supportContact'
-import { parseTable } from './leadImport'
+import { parseInventory } from './crm/spaces/importInventory'
 
 import {
   MOCK_WORKSPACE_ID
@@ -62,7 +63,7 @@ import { INTEGRATIONS, INTEGRATION_STATES, integrationState, stateMeta } from '.
 import { TeamView } from './crm/team/TeamView'
 import { acceptInvite, getPendingInvite, listMyWorkspaces, rememberWorkspace, signOutEverywhereLocal } from './crm/team/teamSession'
 import type { WorkspaceChoice } from './crm/team/teamSession'
-import { DEMO_TODAY, isOpenLead, leadMonthlyValue, stageProbability, todayIso } from './crm/metrics'
+import { DEMO_TODAY, leadLocationName, isEventLead, isOpenLead, leadMonthlyValue, stageProbability, todayIso } from './crm/metrics'
 
 const DEFAULT_DASHBOARD_WIDGETS = [
   'command',
@@ -78,30 +79,41 @@ const DEFAULT_DASHBOARD_WIDGETS = [
 ]
 
 // Main Operator Dashboard App Portal Component
+// A public demo must never read or replace a signed-in operator's cached records.
+const sampleStorage = new Map<string, string>([
+  ['sellspace_onboarding_complete', 'true'], ['sellspace_demo_mode', 'true'],
+])
+const workspaceStorage = window.location.pathname.startsWith('/demo') ? {
+  getItem: (key: string) => sampleStorage.get(key) ?? null,
+  setItem: (key: string, value: string) => { sampleStorage.set(key, value) },
+  removeItem: (key: string) => { sampleStorage.delete(key) },
+} : window.localStorage
+
 export default function CrmPortal() {
   // Multi-tenant Active Workspace scoping
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(() => {
+  const [activeWorkspaceId] = useState<string>(() => {
     try {
-      const saved = localStorage.getItem('sellspace_auth_session')
+      const saved = workspaceStorage.getItem('sellspace_auth_session')
       return saved ? JSON.parse(saved).workspaceId : MOCK_WORKSPACE_ID
     } catch {
       return MOCK_WORKSPACE_ID
     }
   })
 
+  const writer = useRef<ReturnType<typeof createWriter> | null>(null)
   const [isHydrated, setIsHydrated] = useState(false)
 
   // Local storage state keys
   const [locations, setLocations] = useState<Location[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_locations')
+    const saved = workspaceStorage.getItem('crm_locations')
     return saved ? JSON.parse(saved) : defaultLocations
   })
   const [inventory, setInventory] = useState<InventoryUnit[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_inventory')
+    const saved = workspaceStorage.getItem('crm_inventory')
     return saved ? JSON.parse(saved) : defaultInventory
   })
   const [toasts, setToasts] = useState<Array<{ id: number; message: string; tone: 'info' | 'ok' | 'warn' | 'danger' }>>([])
@@ -116,7 +128,7 @@ export default function CrmPortal() {
   }, [])
 
   const handleAddInventoryUnit = (unit: Omit<InventoryUnit, 'id'>) => {
-    const created: InventoryUnit = { id: `inv-${Date.now()}`, ...unit }
+    const created: InventoryUnit = { id: 'inv-' + crypto.randomUUID(), locationId: locations[selectedLocIndex]?.id, ...unit }
     setInventory(prev => [created, ...prev])
     showToast(`Added ${unit.name} to workspace inventory.`, 'ok')
   }
@@ -133,41 +145,7 @@ export default function CrmPortal() {
     reader.onload = (evt) => {
       const text = evt.target?.result as string
       try {
-        const { headers, rows } = parseTable(text, file.name)
-        const findHeader = (synonyms: string[]) => {
-          return headers.find(h => synonyms.includes(h.toLowerCase().replace(/[^a-z0-9]/g, '')))
-        }
-        
-        const nameHeader = findHeader(['name', 'unitname', 'title', 'office', 'space']) || headers[0]
-        const typeHeader = findHeader(['type', 'spacetype', 'unittype', 'category']) || headers[1]
-        const capHeader = findHeader(['capacity', 'seats', 'capacityseats', 'size']) || headers[2]
-        const statusHeader = findHeader(['status', 'state', 'availability']) || headers[3]
-        const priceHeader = findHeader(['price', 'monthlyprice', 'rate', 'cost']) || headers[4]
-
-        const parsedUnits: InventoryUnit[] = rows.map((r, idx) => {
-          const rawType = r[typeHeader] || 'Private Office'
-          let type: InventoryUnit['type'] = 'Private Office'
-          if (/desk/i.test(rawType)) type = 'Dedicated Desk'
-          else if (/meeting/i.test(rawType) || /conference/i.test(rawType)) type = 'Meeting Room'
-          else if (/event/i.test(rawType)) type = 'Event Space'
-          else if (/virtual/i.test(rawType)) type = 'Virtual Office'
-          
-          const rawStatus = r[statusHeader] || 'Available'
-          let status: InventoryUnit['status'] = 'Available'
-          if (/occupied/i.test(rawStatus)) status = 'Occupied'
-          else if (/reserve/i.test(rawStatus)) status = 'Reserved'
-          else if (/maintenance|repair/i.test(rawStatus)) status = 'Maintenance'
-
-          return {
-            id: `inv-csv-${Date.now()}-${idx}`,
-            name: r[nameHeader] || `CSV Unit ${idx + 1}`,
-            type,
-            capacity: parseInt(r[capHeader], 10) || 1,
-            status,
-            monthlyPrice: parseInt(r[priceHeader], 10) || 500
-          }
-        })
-
+        const parsedUnits = parseInventory(text, file.name).map(unit => ({ ...unit, locationId: locations[selectedLocIndex]?.id }))
         if (parsedUnits.length > 0) {
           setInventory(prev => [...prev, ...parsedUnits])
           showToast(`Imported ${parsedUnits.length} spaces from ${file.name}.`, 'ok')
@@ -176,60 +154,62 @@ export default function CrmPortal() {
         }
       } catch (err) {
         console.error(err)
-        showToast('Could not parse that spreadsheet. Upload a valid CSV or TSV file.', 'danger')
+        showToast('No spaces imported. ' + (err instanceof Error ? err.message : 'Check the CSV file.'), 'danger')
       }
     }
+    reader.onerror = () => showToast('Could not read the file.', 'danger')
     reader.readAsText(file)
+    e.currentTarget.value = ''
   }
 
   const [leads, setLeads] = useState<Lead[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_leads')
+    const saved = workspaceStorage.getItem('crm_leads')
     return saved ? JSON.parse(saved) : defaultLeads
   })
   const [tours, setTours] = useState<Tour[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_tours')
+    const saved = workspaceStorage.getItem('crm_tours')
     return saved ? JSON.parse(saved) : defaultTours
   })
   const [brokers, setBrokers] = useState<Broker[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_brokers')
+    const saved = workspaceStorage.getItem('crm_brokers')
     return saved ? JSON.parse(saved) : defaultBrokers
   })
   const [isCloudActive, setIsCloudActive] = useState(false)
   const [automations, setAutomations] = useState<Automation[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_automations')
+    const saved = workspaceStorage.getItem('crm_automations')
     return saved ? JSON.parse(saved) : defaultAutomations
   })
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_audit_logs')
+    const saved = workspaceStorage.getItem('crm_audit_logs')
     return saved ? JSON.parse(saved) : []
   })
 
   const [customFields, setCustomFields] = useState<CustomField[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_custom_fields')
+    const saved = workspaceStorage.getItem('crm_custom_fields')
     return saved ? JSON.parse(saved) : []
   })
 
   // Proposal and task states
   const [proposals, setProposals] = useState<ProposalQuote[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_proposals')
+    const saved = workspaceStorage.getItem('crm_proposals')
     return saved ? JSON.parse(saved) : [
       {
         id: 'prop-default-1',
-        leadId: 'lead-3', // Michael Scott (Twin Cities Paper Co.)
+        leadId: 'lead-1',
         monthlyPrice: 1100,
         goodOptionId: 'inv-5', // Dedicated Desk
         goodPrice: 399,
@@ -240,7 +220,7 @@ export default function CrmPortal() {
         introductoryPrice: 900,
         concessions: 'First month setup fees completely waived ($150 value)',
         status: 'Sent',
-        validUntil: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        validUntil: '2026-06-12',
         details: 'Custom 3-Tier pricing quote generated for office relocation team.',
         customHero: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80',
         customLogo: 'https://logo.clearbit.com/paperco.com'
@@ -249,41 +229,41 @@ export default function CrmPortal() {
   })
   
   const [tasks, setTasks] = useState<CrmTask[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_tasks')
+    const saved = workspaceStorage.getItem('crm_tasks')
     return saved ? JSON.parse(saved) : defaultTasks
   })
 
   // AI Occupancy Intelligence states
   const [occupancyBriefs, setOccupancyBriefs] = useState<OccupancyBrief[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_occupancy_briefs')
+    const saved = workspaceStorage.getItem('crm_occupancy_briefs')
     return saved ? JSON.parse(saved) : defaultBriefs
   })
   const [prospectSignals, setProspectSignals] = useState<ProspectSignal[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_prospect_signals')
+    const saved = workspaceStorage.getItem('crm_prospect_signals')
     return saved ? JSON.parse(saved) : defaultSignals
   })
   const [occupancyRecommendations, setOccupancyRecommendations] = useState<OccupancyRecommendation[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_occupancy_recs')
+    const saved = workspaceStorage.getItem('crm_occupancy_recs')
     return saved ? JSON.parse(saved) : defaultRecommendations
   })
   const [integrationConnections, setIntegrationConnections] = useState<IntegrationConnection[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_integration_conns')
+    const saved = workspaceStorage.getItem('crm_integration_conns')
     return saved ? JSON.parse(saved) : defaultConnections
   })
   const [integrationSyncLogs, setIntegrationSyncLogs] = useState<IntegrationSyncLog[]>(() => {
-    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && localStorage.getItem('sellspace_demo_mode') !== 'true';
+    const isReal = activeWorkspaceId !== MOCK_WORKSPACE_ID && workspaceStorage.getItem('sellspace_demo_mode') !== 'true';
     if (isReal) return [];
-    const saved = localStorage.getItem('crm_integration_sync_logs')
+    const saved = workspaceStorage.getItem('crm_integration_sync_logs')
     return saved ? JSON.parse(saved) : defaultSyncLogs
   })
 
@@ -291,10 +271,10 @@ export default function CrmPortal() {
   const [activeProposalLeadId, setActiveProposalLeadId] = useState<string | null>(null)
 
   // Dynamic branding variables
-  const [brandName, setBrandName] = useState(() => localStorage.getItem('crm_brand_name') || 'SellSpace')
-  const [brandLogo, setBrandLogo] = useState(() => localStorage.getItem('crm_brand_logo') || '')
+  const [brandName, setBrandName] = useState(() => workspaceStorage.getItem('crm_brand_name') || 'SellSpace')
+  const [brandLogo, setBrandLogo] = useState(() => workspaceStorage.getItem('crm_brand_logo') || '')
   const [brandColor, setBrandColor] = useState<'green' | 'blue' | 'indigo' | 'purple' | 'orange' | 'charcoal' | 'rose'>(() => 
-    (localStorage.getItem('crm_brand_color') as 'green' | 'blue' | 'indigo' | 'purple' | 'orange' | 'charcoal' | 'rose') || 'orange'
+    (workspaceStorage.getItem('crm_brand_color') as 'green' | 'blue' | 'indigo' | 'purple' | 'orange' | 'charcoal' | 'rose') || 'orange'
   )
 
   // SellSpace AI Graph Ingestion state parameters
@@ -303,7 +283,7 @@ export default function CrmPortal() {
   const [isShortcutHelperOpen, setIsShortcutHelperOpen] = useState(false)
 
   // Zapier Outbound Integration state
-  const [zapierWebhookUrl, setZapierWebhookUrl] = useState(() => localStorage.getItem('crm_zapier_webhook_url') || '')
+  const [zapierWebhookUrl, setZapierWebhookUrl] = useState(() => workspaceStorage.getItem('crm_zapier_webhook_url') || '')
 
   // Secure Integration Credentials states
   const [officerndClientId, setOfficerndClientId] = useState('')
@@ -327,10 +307,11 @@ export default function CrmPortal() {
 
   // Reputation variables
   const [googleReviewLink, setGoogleReviewLink] = useState(() => 
-    localStorage.getItem('crm_google_review_link') || ''
+    workspaceStorage.getItem('crm_google_review_link') || ''
   )
   const [reviewRequests, setReviewRequests] = useState<ReviewRequest[]>(() => {
-    const saved = localStorage.getItem('crm_review_requests')
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    const saved = workspaceStorage.getItem('crm_review_requests')
     return saved ? JSON.parse(saved) : [
       { id: 'req-1', name: 'Sarah Jenkins', email: 'sarah.j@apextech.io', dateSent: '2026-05-28', sentiment: 'Happy', status: 'Reviewed' },
       { id: 'req-2', name: 'Alex Rivera', email: 'alex@riveradesigns.co', dateSent: '2026-05-29', sentiment: 'Happy', status: 'Opened' },
@@ -339,7 +320,8 @@ export default function CrmPortal() {
     ]
   })
   const [googleReviews, setGoogleReviews] = useState<GoogleReview[]>(() => {
-    const saved = localStorage.getItem('crm_google_reviews')
+    if (activeWorkspaceId !== MOCK_WORKSPACE_ID) return []
+    const saved = workspaceStorage.getItem('crm_google_reviews')
     return saved ? JSON.parse(saved) : [
       { id: 'rev-1', author: 'Sarah Jenkins', rating: 5, comment: 'Absolutely love Austin Tech Loft! The private office spaces are beautiful, and Sarah the Community Manager goes above and beyond to stage everything beautifully and keep our team happy.', date: '2026-05-28', responded: true, replyText: 'Thank you so much Sarah! It is a pleasure hosting Apex Tech here at our Austin Tech Loft location.' },
       { id: 'rev-2', author: 'Emily Vance', rating: 4, comment: 'Great coworking vibe and excellent meeting spaces. High-speed internet is solid. Dedicated desks are good value. Only complaint is parking is sometimes competitive during event days.', date: '2026-05-25', responded: false },
@@ -347,7 +329,7 @@ export default function CrmPortal() {
     ]
   })
   const [enabledDashboardWidgets, setEnabledDashboardWidgets] = useState<string[]>(() => {
-    const saved = localStorage.getItem('crm_dashboard_widgets')
+    const saved = workspaceStorage.getItem('crm_dashboard_widgets')
     return saved ? JSON.parse(saved) : DEFAULT_DASHBOARD_WIDGETS
   })
 
@@ -361,18 +343,18 @@ export default function CrmPortal() {
 
   // Onboarding completeness tracking
   const [isOnboardingComplete, setIsOnboardingComplete] = useState<boolean>(() => {
-    return localStorage.getItem('sellspace_onboarding_complete') === 'true'
+    return workspaceStorage.getItem('sellspace_onboarding_complete') === 'true'
   })
 
   // 7-Step Onboarding Wizard Step Tracking
   const [onboardingStep, setOnboardingStep] = useState<number | null>(() => {
-    const complete = localStorage.getItem('sellspace_onboarding_complete') === 'true'
+    const complete = workspaceStorage.getItem('sellspace_onboarding_complete') === 'true'
     return complete ? null : 1
   })
 
   // Demo Presentation Mode state
   const [isDemoPresentationMode, setIsDemoPresentationMode] = useState<boolean>(() => {
-    return localStorage.getItem('sellspace_demo_mode') === 'true'
+    return workspaceStorage.getItem('sellspace_demo_mode') === 'true'
   })
   const isSandbox = isSandboxWorkspace(activeWorkspaceId, isDemoPresentationMode)
   // The synthetic demo records are all dated around DEMO_TODAY. Live workspaces use the real date.
@@ -381,22 +363,27 @@ export default function CrmPortal() {
   const [myWorkspaces, setMyWorkspaces] = useState<WorkspaceChoice[]>([])
   const [inviteMessage, setInviteMessage] = useState<string | null>(null)
 
-  const switchWorkspace = (workspaceId: string) => {
+  const switchWorkspace = useCallback((workspaceId: string) => {
+    if (writer.current?.busy()) {
+      setInviteMessage('Finish saving changes before switching workspaces.')
+      return
+    }
     try {
-      const saved = JSON.parse(localStorage.getItem('sellspace_auth_session') || '{}')
-      localStorage.setItem('sellspace_auth_session', JSON.stringify({ ...saved, workspaceId }))
+      const saved = JSON.parse(workspaceStorage.getItem('sellspace_auth_session') || '{}')
+      workspaceStorage.setItem('sellspace_auth_session', JSON.stringify({ ...saved, workspaceId }))
       // Records from the previous workspace must not be shown or saved into the next one.
-      for (const key of Object.keys(localStorage)) {
-        if (key.startsWith('crm_') || key.startsWith('relations_')) localStorage.removeItem(key)
+      for (const key of Object.keys(workspaceStorage)) {
+        if (key.startsWith('crm_') || key.startsWith('relations_')) workspaceStorage.removeItem(key)
       }
     } catch {
       // storage unavailable; the reload below still reads the database
     }
     rememberWorkspace(workspaceId)
     window.location.reload()
-  }
+  }, [])
 
   const handleSignOut = async () => {
+    if (writer.current?.busy() && !window.confirm('Changes are still pending. Sign out and discard unsaved edits?')) return
     await signOutEverywhereLocal()
     window.location.assign('/app')
   }
@@ -425,7 +412,7 @@ export default function CrmPortal() {
       if (!cancelled) setMyWorkspaces(list)
     })()
     return () => { cancelled = true }
-  }, [activeWorkspaceId, isSandbox])
+  }, [activeWorkspaceId, isSandbox, switchWorkspace])
 
   useEffect(() => {
     document.querySelector<HTMLElement>('.crm-workspace')?.scrollTo({ top: 0, left: 0, behavior: 'auto' })
@@ -443,12 +430,12 @@ export default function CrmPortal() {
   
   
   // Step 6 Office Inventory Mapping states
-  const [wizardInventoryOffices, setWizardInventoryOffices] = useState('15')
-  const [wizardInventoryDesks, setWizardInventoryDesks] = useState('50')
-  const [wizardInventoryMeetingRooms, setWizardInventoryMeetingRooms] = useState('4')
-  const [wizardPriceOffices, setWizardPriceOffices] = useState('1500')
-  const [wizardPriceDesks, setWizardPriceDesks] = useState('350')
-  const [wizardPriceMeetingRooms, setWizardPriceMeetingRooms] = useState('45')
+  const [wizardInventoryOffices, setWizardInventoryOffices] = useState('0')
+  const [wizardInventoryDesks, setWizardInventoryDesks] = useState('0')
+  const [wizardInventoryMeetingRooms, setWizardInventoryMeetingRooms] = useState('0')
+  const [wizardPriceOffices, setWizardPriceOffices] = useState('')
+  const [wizardPriceDesks, setWizardPriceDesks] = useState('')
+  const [wizardPriceMeetingRooms, setWizardPriceMeetingRooms] = useState('')
 
 
 
@@ -562,25 +549,16 @@ export default function CrmPortal() {
   const [loggingTourId, setLoggingTourId] = useState<string | null>(null)
   const [tourShownUnits, setTourShownUnits] = useState<string[]>([])
   const [tourObjections, setTourObjections] = useState<string[]>([])
-  const [tourGoodProp, setTourGoodProp] = useState('')
-  const [tourBetterProp, setTourBetterProp] = useState('')
-  const [tourBestProp, setTourBestProp] = useState('')
-  const [tourConcessions, setTourConcessions] = useState('')
-
   // Custom media uploader variables for proposals
   const [customProposalLogo, setCustomProposalLogo] = useState('')
   const [customProposalHero, setCustomProposalHero] = useState('')
 
-  // Prospect digital contract signature variables
-  const [isSignatureDrawerOpen, setIsSignatureDrawerOpen] = useState(false)
-  const [signatureLeadId, setSignatureLeadId] = useState<string | null>(null)
-  const [signatureNameInput, setSignatureNameInput] = useState('')
-  const [selectedSignatureTier, setSelectedSignatureTier] = useState<'good' | 'better' | 'best'>('better')
-  const [celebrationState, setCelebrationState] = useState(false)
-
-
-
-  const hydrateCloudData = async () => {
+  const [loadError, setLoadError] = useState('')
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const brandId = useRef('brand-' + activeWorkspaceId)
+  const requestId = useRef(0)
+  const hydrateCloudData = useCallback(async () => {
+    const request = ++requestId.current
     if (isSandboxWorkspace(activeWorkspaceId, isDemoPresentationMode)) {
       setIsCloudActive(false);
       setIsHydrated(true);
@@ -594,15 +572,15 @@ export default function CrmPortal() {
     }
 
     try {
-            const { data: locs, error: locsErr } = await supabase.from('locations').select('*').eq('workspace_id', activeWorkspaceId);
-      if (locsErr) throw locsErr;
-
-      if (!locs || locs.length === 0) {
-        console.info('Supabase workspace records not found. Since this is a live workspace, we will not auto-seed demo data.');
-        setIsCloudActive(true);
-        setIsHydrated(true);
-        return;
+      if (writer.current?.busy()) {
+        setInviteMessage('Finish saving before refreshing this workspace.')
+        return
       }
+      const loaded = await loadWorkspace(supabase, activeWorkspaceId)
+      if (request !== requestId.current || writer.current?.busy()) return
+      writer.current = createWriter(supabase, activeWorkspaceId, loaded, setSaveError)
+      const locs = loaded.locations
+      brandId.current = loaded.branding_settings[0]?.id ?? 'brand-' + activeWorkspaceId
 
       // Hydrate display states
       setLocations(locs.map((l: any) => ({
@@ -611,17 +589,17 @@ export default function CrmPortal() {
         pricing: l.pricing !== null && l.pricing !== undefined ? String(l.pricing) : '',
       })));
 
-      const { data: inv } = await supabase.from('inventory').select('*').eq('workspace_id', activeWorkspaceId);
+      const inv = loaded.inventory
       if (inv) setInventory(inv.map(inventoryFromDb));
 
-      const { data: lds } = await supabase.from('leads').select('*').eq('workspace_id', activeWorkspaceId);
+      const lds = loaded.leads
       const hydratedLeads = (lds || []).map(leadFromDb);
       if (lds) setLeads(hydratedLeads);
 
-      const { data: trs } = await supabase.from('tours').select('*').eq('workspace_id', activeWorkspaceId);
+      const trs = loaded.tours
       if (trs) setTours(trs.map(row => tourFromDb(row, hydratedLeads)));
 
-      const { data: brks } = await supabase.from('brokers').select('*').eq('workspace_id', activeWorkspaceId);
+      const brks = loaded.brokers
       if (brks) {
         setBrokers(brks.map((b: any) => ({
           id: b.id,
@@ -636,13 +614,13 @@ export default function CrmPortal() {
         })));
       }
 
-      const { data: auts } = await supabase.from('automations').select('*').eq('workspace_id', activeWorkspaceId);
+      const auts = loaded.automations
       if (auts) setAutomations(auts.map(automationFromDb));
 
-      const { data: logs } = await supabase.from('audit_logs').select('*').eq('workspace_id', activeWorkspaceId);
+      const logs = loaded.audit_logs
       if (logs) setAuditLogs(logs.map(auditLogFromDb));
 
-      const { data: flds } = await supabase.from('custom_fields').select('*').eq('workspace_id', activeWorkspaceId);
+      const flds = loaded.custom_fields
       if (flds) {
         setCustomFields(flds.map((f: any) => {
           const parts = (f.type || '').split(':');
@@ -659,12 +637,13 @@ export default function CrmPortal() {
         }));
       }
 
-      const { data: props } = await supabase.from('proposals').select('*').eq('workspace_id', activeWorkspaceId);
+      const props = loaded.proposals
       if (props) {
         setProposals(props.map((dbProp: any) => ({
           id: dbProp.id,
           leadId: dbProp.leadId || '',
-          monthlyPrice: dbProp.tier2Option?.price || 0,
+          monthlyPrice: dbProp.tier2Option?.monthlyPrice ?? dbProp.tier2Option?.price ?? 0,
+          tiers: dbProp.tier2Option?.tiers,
           goodOptionId: dbProp.tier1Option?.optionId || '',
           goodPrice: dbProp.tier1Option?.price || 0,
           betterOptionId: dbProp.tier2Option?.optionId || '',
@@ -681,25 +660,25 @@ export default function CrmPortal() {
         })));
       }
 
-      const { data: tsks } = await supabase.from('tasks').select('*').eq('workspace_id', activeWorkspaceId);
+      const tsks = loaded.tasks
       if (tsks) setTasks(tsks.map(taskFromDb));
 
-      const { data: briefs } = await supabase.from('occupancy_briefs').select('*').eq('workspace_id', activeWorkspaceId);
+      const briefs = loaded.occupancy_briefs
       if (briefs) setOccupancyBriefs(briefs as unknown as OccupancyBrief[]);
 
-      const { data: sigs } = await supabase.from('prospect_signals').select('*').eq('workspace_id', activeWorkspaceId);
+      const sigs = loaded.prospect_signals
       if (sigs) setProspectSignals(sigs as unknown as ProspectSignal[]);
 
-      const { data: recs } = await supabase.from('occupancy_recommendations').select('*').eq('workspace_id', activeWorkspaceId);
+      const recs = loaded.occupancy_recommendations
       if (recs) setOccupancyRecommendations(recs as unknown as OccupancyRecommendation[]);
 
-      const { data: conns } = await supabase.from('integration_connections').select('*').eq('workspace_id', activeWorkspaceId);
+      const conns = loaded.integration_connections
       if (conns) setIntegrationConnections(conns as unknown as IntegrationConnection[]);
 
-      const { data: synclogs } = await supabase.from('integration_sync_logs').select('*').eq('workspace_id', activeWorkspaceId);
+      const synclogs = loaded.integration_sync_logs
       if (synclogs) setIntegrationSyncLogs(synclogs as unknown as IntegrationSyncLog[]);
 
-      const { data: brands } = await supabase.from('branding_settings').select('*').eq('workspace_id', activeWorkspaceId);
+      const brands = loaded.branding_settings
       if (brands && brands.length > 0) {
         const brand = brands[0];
         if (brand.brandName) setBrandName(brand.brandName);
@@ -714,7 +693,7 @@ export default function CrmPortal() {
       // Setup state lives in the browser, so a returning operator on a new device
       // would see the wizard again. A workspace that already holds data is set up.
       if ((lds && lds.length > 0) || locs.length > 1 || (brands && brands.length > 0)) {
-        localStorage.setItem('sellspace_onboarding_complete', 'true');
+        workspaceStorage.setItem('sellspace_onboarding_complete', 'true');
         setIsOnboardingComplete(true);
         setOnboardingStep(null);
       }
@@ -723,16 +702,17 @@ export default function CrmPortal() {
       setIsHydrated(true);
 
     } catch (err) {
-      console.error('Supabase connection error. Operating in local storage mode:', err);
-      setIsCloudActive(false);
-      setIsHydrated(true);
+      if (request !== requestId.current) return
+      setIsCloudActive(false)
+      setLoadError(err instanceof Error ? err.message : 'Could not load workspace data.')
     }
-  };
+  }, [activeWorkspaceId, isDemoPresentationMode])
 
-  // Asynchronously synchronize remote Supabase database tables on mount
   useEffect(() => {
-    hydrateCloudData();
-  }, [activeWorkspaceId]);
+    void hydrateCloudData()
+    const current = requestId.current
+    return () => { requestId.current = current + 1 }
+  }, [hydrateCloudData])
 
   // Retrieve secure integration statuses without leaking raw credentials to the browser console
   useEffect(() => {
@@ -757,48 +737,28 @@ export default function CrmPortal() {
     })()
   }, [activeWorkspaceId, isDemoPresentationMode]);
 
-  // Writes mapped rows for live workspaces. Demo and sandbox workspaces never
-  // touch the database. A failed write is shown to the operator instead of
-  // being swallowed, so nobody believes unsaved work is stored.
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const saveContext = useRef({ isCloudActive, activeWorkspaceId, isDemoPresentationMode, locationIds: [] as string[] })
-  saveContext.current = { isCloudActive, activeWorkspaceId, isDemoPresentationMode, locationIds: locations.map(location => location.id) }
-  const canWriteToCloud = Boolean(supabase) && isCloudActive && !isSandboxWorkspace(activeWorkspaceId, isDemoPresentationMode)
-  // What each table last held in the database, so unchanged data is not written
-  // again. The first call per table after loading is the data that was just
-  // read, so it is recorded instead of echoed back to the server.
-  const lastSavedRef = useRef<Partial<Record<PersistedTable, string>>>({})
-  const pageClosingRef = useRef(false)
+  const canWriteToCloud = Boolean(supabase) && isCloudActive && !isSandbox
+  const saveRows = useCallback((table: PersistedTable, items: unknown[]) => {
+    if (!canWriteToCloud) return
+    const rows = toDbRows(table, items, activeWorkspaceId, { locationIds: locations.map(loc => loc.id) })
+    writer.current?.save(table, rows)
+  }, [activeWorkspaceId, canWriteToCloud, locations])
+
   useEffect(() => {
-    const markClosing = () => { pageClosingRef.current = true }
-    window.addEventListener('pagehide', markClosing)
-    return () => window.removeEventListener('pagehide', markClosing)
-  }, [])
-  const saveRows = useCallback(async (table: PersistedTable, items: unknown[]) => {
-    const context = saveContext.current
-    if (!supabase || !context.isCloudActive || isSandboxWorkspace(context.activeWorkspaceId, context.isDemoPresentationMode)) return
-    const rows = toDbRows(table, items, context.activeWorkspaceId, { locationIds: context.locationIds })
-    const snapshot = JSON.stringify(rows)
-    if (lastSavedRef.current[table] === undefined) {
-      lastSavedRef.current[table] = snapshot
-      return
+    const warn = (event: BeforeUnloadEvent) => {
+      if (writer.current?.busy()) {
+        event.preventDefault()
+        event.returnValue = true
+      }
     }
-    if (rows.length === 0 || lastSavedRef.current[table] === snapshot) return
-    const { error } = await supabase.from(table).upsert(rows)
-    if (!error) {
-      lastSavedRef.current[table] = snapshot
-      return
-    }
-    // A request cut off because the page is closing is not a failed save to report.
-    if (pageClosingRef.current) return
-    console.error(`Saving ${table} failed:`, error.message)
-    setSaveError(`Some changes were not saved (${table.replace(/_/g, ' ')}). Check your connection and try again.`)
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
   }, [])
 
   // Effect to persist changes
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_locations', JSON.stringify(locations))
+    workspaceStorage.setItem('crm_locations', JSON.stringify(locations))
     if (canWriteToCloud) {
       const dbLocations = locations.map(l => {
         let capVal = null;
@@ -829,31 +789,31 @@ export default function CrmPortal() {
           goals: l.goals
         };
       });
-      supabase.from('locations').upsert(dbLocations).then();
+      writer.current?.save('locations', dbLocations)
     }
   }, [locations, activeWorkspaceId, isHydrated, canWriteToCloud])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_inventory', JSON.stringify(inventory))
+    workspaceStorage.setItem('crm_inventory', JSON.stringify(inventory))
     void saveRows('inventory', inventory);
   }, [inventory, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_leads', JSON.stringify(leads))
+    workspaceStorage.setItem('crm_leads', JSON.stringify(leads))
     void saveRows('leads', leads);
   }, [leads, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_tours', JSON.stringify(tours))
+    workspaceStorage.setItem('crm_tours', JSON.stringify(tours))
     void saveRows('tours', tours);
   }, [tours, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_brokers', JSON.stringify(brokers))
+    workspaceStorage.setItem('crm_brokers', JSON.stringify(brokers))
     if (canWriteToCloud) {
       const dbBrokers = brokers.map(b => ({
         id: b.id,
@@ -868,25 +828,25 @@ export default function CrmPortal() {
         lastContact: b.lastContact || null,
         locationId: locations[0]?.id || null
       }));
-      supabase.from('brokers').upsert(dbBrokers).then();
+      writer.current?.save('brokers', dbBrokers)
     }
   }, [brokers, activeWorkspaceId, locations, isHydrated, canWriteToCloud])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_automations', JSON.stringify(automations))
+    workspaceStorage.setItem('crm_automations', JSON.stringify(automations))
     void saveRows('automations', automations);
   }, [automations, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_audit_logs', JSON.stringify(auditLogs))
+    workspaceStorage.setItem('crm_audit_logs', JSON.stringify(auditLogs))
     void saveRows('audit_logs', auditLogs);
   }, [auditLogs, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_custom_fields', JSON.stringify(customFields))
+    workspaceStorage.setItem('crm_custom_fields', JSON.stringify(customFields))
     if (canWriteToCloud) {
       const dbCustomFields = customFields.map(c => ({
         id: c.id,
@@ -895,13 +855,13 @@ export default function CrmPortal() {
         type: `${c.type}:${c.keyName}:${c.objectType}`,
         locationId: locations[0]?.id || null
       }));
-      supabase.from('custom_fields').upsert(dbCustomFields).then();
+      writer.current?.save('custom_fields', dbCustomFields)
     }
   }, [customFields, activeWorkspaceId, locations, isHydrated, canWriteToCloud])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_proposals', JSON.stringify(proposals))
+    workspaceStorage.setItem('crm_proposals', JSON.stringify(proposals))
     if (canWriteToCloud) {
       const dbProposals = proposals.map(p => ({
         id: p.id,
@@ -912,6 +872,8 @@ export default function CrmPortal() {
         tier2Option: { 
           optionId: p.betterOptionId, 
           price: p.betterPrice,
+          monthlyPrice: p.monthlyPrice,
+          tiers: p.tiers,
           introductoryPrice: p.introductoryPrice,
           details: p.details,
           customLogo: p.customLogo,
@@ -923,60 +885,60 @@ export default function CrmPortal() {
         status: p.status,
         locationId: leads.find(l => l.id === p.leadId)?.locationId || locations[0]?.id || null
       }));
-      supabase.from('proposals').upsert(dbProposals).then();
+      writer.current?.save('proposals', dbProposals)
     }
   }, [proposals, activeWorkspaceId, leads, locations, isHydrated, canWriteToCloud])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_tasks', JSON.stringify(tasks))
+    workspaceStorage.setItem('crm_tasks', JSON.stringify(tasks))
     void saveRows('tasks', tasks);
   }, [tasks, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_occupancy_briefs', JSON.stringify(occupancyBriefs))
+    workspaceStorage.setItem('crm_occupancy_briefs', JSON.stringify(occupancyBriefs))
     void saveRows('occupancy_briefs', occupancyBriefs);
   }, [occupancyBriefs, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_prospect_signals', JSON.stringify(prospectSignals))
+    workspaceStorage.setItem('crm_prospect_signals', JSON.stringify(prospectSignals))
     void saveRows('prospect_signals', prospectSignals);
   }, [prospectSignals, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_occupancy_recs', JSON.stringify(occupancyRecommendations))
+    workspaceStorage.setItem('crm_occupancy_recs', JSON.stringify(occupancyRecommendations))
     void saveRows('occupancy_recommendations', occupancyRecommendations);
   }, [occupancyRecommendations, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_integration_conns', JSON.stringify(integrationConnections))
+    workspaceStorage.setItem('crm_integration_conns', JSON.stringify(integrationConnections))
     void saveRows('integration_connections', integrationConnections);
   }, [integrationConnections, activeWorkspaceId, isHydrated, saveRows])
 
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_integration_sync_logs', JSON.stringify(integrationSyncLogs))
+    workspaceStorage.setItem('crm_integration_sync_logs', JSON.stringify(integrationSyncLogs))
     void saveRows('integration_sync_logs', integrationSyncLogs);
   }, [integrationSyncLogs, activeWorkspaceId, isHydrated, saveRows])
 
   // Consolidated White-Labeled Branding settings cloud persistence
   useEffect(() => {
     if (!isHydrated) return;
-    localStorage.setItem('crm_brand_name', brandName)
-    localStorage.setItem('crm_brand_logo', brandLogo)
-    localStorage.setItem('crm_brand_color', brandColor)
-    localStorage.setItem('crm_google_review_link', googleReviewLink)
-    localStorage.setItem('crm_review_requests', JSON.stringify(reviewRequests))
-    localStorage.setItem('crm_google_reviews', JSON.stringify(googleReviews))
-    localStorage.setItem('crm_zapier_webhook_url', zapierWebhookUrl)
+    workspaceStorage.setItem('crm_brand_name', brandName)
+    workspaceStorage.setItem('crm_brand_logo', brandLogo)
+    workspaceStorage.setItem('crm_brand_color', brandColor)
+    workspaceStorage.setItem('crm_google_review_link', googleReviewLink)
+    workspaceStorage.setItem('crm_review_requests', JSON.stringify(reviewRequests))
+    workspaceStorage.setItem('crm_google_reviews', JSON.stringify(googleReviews))
+    workspaceStorage.setItem('crm_zapier_webhook_url', zapierWebhookUrl)
 
     if (canWriteToCloud) {
-      supabase.from('branding_settings').upsert({
-        id: 'default-brand',
+      writer.current?.save('branding_settings', [{
+        id: brandId.current,
         workspace_id: activeWorkspaceId,
         brandName,
         brandLogo,
@@ -985,31 +947,10 @@ export default function CrmPortal() {
         reviewRequests,
         googleReviews,
         zapierWebhookUrl
-      }).then();
+      }])
     }
   }, [brandName, brandLogo, brandColor, googleReviewLink, reviewRequests, googleReviews, zapierWebhookUrl, activeWorkspaceId, isHydrated, canWriteToCloud])
 
-
-  // Load automations from Vercel Serverless Backend on mount
-  useEffect(() => {
-    fetch('/api/automations')
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.status === 'success' && Array.isArray(data.workflows)) {
-          setAutomations(prev => {
-            const prevIds = new Set(prev.map(a => a.id))
-            const newWorkflows = data.workflows.filter((w: Automation) => !prevIds.has(w.id))
-            if (newWorkflows.length > 0) {
-              return [...prev, ...newWorkflows]
-            }
-            return prev
-          })
-        }
-      })
-      .catch(err => {
-        console.warn('Backend serverless automations offline. Falling back to local offline state:', err)
-      })
-  }, [])
 
   // Current active location
   const currentLoc = locations[selectedLocIndex] ?? defaultLocations[0]
@@ -1075,14 +1016,14 @@ export default function CrmPortal() {
         ? Array.from(new Set([...prev, widgetId]))
         : prev.filter(id => id !== widgetId)
 
-      localStorage.setItem('crm_dashboard_widgets', JSON.stringify(next))
+      workspaceStorage.setItem('crm_dashboard_widgets', JSON.stringify(next))
       return next
     })
   }
 
   // Outbound Webhook Dispatcher Helper for Zapier Integration
   const dispatchOutboundWebhook = async (eventType: string, payload: unknown) => {
-    if (!zapierWebhookUrl) {
+    if (isSandbox || !zapierWebhookUrl) {
       console.log(`ℹ️ Zapier Outbound Trigger: Event '${eventType}' skipped (no webhook URL configured).`);
       return;
     }
@@ -1129,11 +1070,21 @@ export default function CrmPortal() {
 
   // Onboarding wizard completion
   const handleCompleteWizard = () => {
+    const invalid = [
+      [wizardInventoryOffices, wizardPriceOffices], [wizardInventoryDesks, wizardPriceDesks],
+      [wizardInventoryMeetingRooms, wizardPriceMeetingRooms],
+    ].some(([count, rate]) => !Number.isInteger(Number(count)) || Number(count) < 0 || Number(count) > 1000 ||
+      (Number(count) > 0 && !/^\d+(?:\.\d{1,2})?$/.test(rate)))
+    if (invalid) {
+      setOnboardingStep(2)
+      showToast('Enter 0 to 1000 units per type and a nonnegative rate for each type you add.', 'warn')
+      return
+    }
     const finalLocName = wizardLocName.trim() || wizardCompany.trim() || 'Main location'
     setBrandName(wizardBrandName || wizardCompany || 'SellSpace')
 
     const newLoc: Location = {
-      id: `loc-${Date.now()}`,
+      id: !isOnboardingComplete && locations.length === 1 ? locations[0].id : 'loc-' + crypto.randomUUID(),
       name: finalLocName,
       market: wizardMarket.trim(),
       address: wizardAddress.trim(),
@@ -1144,44 +1095,48 @@ export default function CrmPortal() {
       faqs: [],
     }
 
-    setLocations(prev => [...prev, newLoc])
-    setSelectedLocIndex(locations.length) // switch to newly created
+    const initial = locations.findIndex(loc => loc.id === newLoc.id)
+    setLocations(prev => initial < 0 ? [...prev, newLoc] : prev.map(loc => loc.id === newLoc.id ? newLoc : loc))
+    setSelectedLocIndex(initial < 0 ? locations.length : initial)
 
 
     // Allocate physical flex inventory based on Step 6 pricing inputs
     const mappedNewInventory: InventoryUnit[] = []
-    const officesCountVal = parseInt(wizardInventoryOffices) || 10
-    const desksCountVal = parseInt(wizardInventoryDesks) || 40
-    const meetingRoomsVal = parseInt(wizardInventoryMeetingRooms) || 3
+    const officesCountVal = Number(wizardInventoryOffices)
+    const desksCountVal = Number(wizardInventoryDesks)
+    const meetingRoomsVal = Number(wizardInventoryMeetingRooms)
 
     for (let i = 1; i <= officesCountVal; i++) {
       mappedNewInventory.push({
+        locationId: newLoc.id,
         id: `inv-onb-po-${i}-${Date.now()}`,
         name: `Private Suite ${200 + i}`,
         type: 'Private Office',
         capacity: 4,
         status: 'Available',
-        monthlyPrice: parseInt(wizardPriceOffices) || 1200
+        monthlyPrice: Number(wizardPriceOffices)
       })
     }
     for (let i = 1; i <= desksCountVal; i++) {
       mappedNewInventory.push({
+        locationId: newLoc.id,
         id: `inv-onb-dd-${i}-${Date.now()}`,
         name: `Dedicated Desk D-${i}`,
         type: 'Dedicated Desk',
         capacity: 1,
         status: 'Available',
-        monthlyPrice: parseInt(wizardPriceDesks) || 350
+        monthlyPrice: Number(wizardPriceDesks)
       })
     }
     for (let i = 1; i <= meetingRoomsVal; i++) {
       mappedNewInventory.push({
+        locationId: newLoc.id,
         id: `inv-onb-mr-${i}-${Date.now()}`,
         name: `Meeting Boardroom ${i}`,
         type: 'Meeting Room',
         capacity: 10,
         status: 'Available',
-        monthlyPrice: parseInt(wizardPriceMeetingRooms) || 45
+        monthlyPrice: Number(wizardPriceMeetingRooms)
       })
     }
     if (mappedNewInventory.length > 0) {
@@ -1189,7 +1144,7 @@ export default function CrmPortal() {
     }
 
     // Save completeness state to localStorage
-    localStorage.setItem('sellspace_onboarding_complete', 'true')
+    workspaceStorage.setItem('sellspace_onboarding_complete', 'true')
     setIsOnboardingComplete(true)
     setOnboardingStep(null)
 
@@ -1368,11 +1323,11 @@ export default function CrmPortal() {
     setSelectedLocIndex(0);
 
     // Save to local storage
-    localStorage.setItem('crm_leads', JSON.stringify(demoLeads));
-    localStorage.setItem('crm_tours', JSON.stringify(demoTours));
-    localStorage.setItem('crm_inventory', JSON.stringify(demoInventory));
-    localStorage.setItem('crm_proposals', JSON.stringify(demoProposals));
-    localStorage.setItem('crm_locations', JSON.stringify(demoLocations));
+    workspaceStorage.setItem('crm_leads', JSON.stringify(demoLeads));
+    workspaceStorage.setItem('crm_tours', JSON.stringify(demoTours));
+    workspaceStorage.setItem('crm_inventory', JSON.stringify(demoInventory));
+    workspaceStorage.setItem('crm_proposals', JSON.stringify(demoProposals));
+    workspaceStorage.setItem('crm_locations', JSON.stringify(demoLocations));
     
     logSystemAction('Premium Demo Workspace Seeded', 'Successfully seeded high-fidelity CRM demo environment.');
     showToast('Sample workspace loaded with demo coworking records.', 'info');
@@ -1427,7 +1382,7 @@ export default function CrmPortal() {
       if (l.id === scheduleLeadId) {
         return {
           ...l,
-          status: 'Tour Scheduled',
+          status: isEventLead(l) ? 'Site Visit Scheduled' : 'Tour Scheduled',
           history: [...l.history, { date: crmToday, action: 'Tour Appointment Booked', note: `Tour set for ${scheduleDate} at ${scheduleTime} (${scheduleType}).` }],
         }
       }
@@ -1456,95 +1411,24 @@ export default function CrmPortal() {
 
     const snapshot = { tours, leads }
 
-    // Parse prices
-    const goodPriceNum = Number(tourGoodProp.replace(/[^0-9]/g, '')) || 399
-    const bestPriceNum = Number(tourBestProp.replace(/[^0-9]/g, '')) || 1800
-    const betterPriceNum = Number(tourBetterProp.replace(/[^0-9]/g, '')) || Math.round((goodPriceNum + bestPriceNum) / 2) || 1100
-
-    const goodUnit = inventory.find(i => i.type === 'Dedicated Desk') || inventory[4] || { id: 'inv-5' }
-    const betterUnit = inventory.find(i => i.type === 'Private Office' && i.capacity <= 4) || inventory[2] || { id: 'inv-3' }
-    const bestUnit = inventory.find(i => i.type === 'Private Office' && i.capacity > 4) || inventory[0] || { id: 'inv-1' }
-
-    // Construct auto 3-tier proposal quote
-    const newProposal: ProposalQuote = {
-      id: `prop-auto-${Date.now()}`,
-      leadId: tour.leadId,
-      monthlyPrice: betterPriceNum,
-      goodOptionId: goodUnit.id,
-      goodPrice: goodPriceNum,
-      betterOptionId: betterUnit.id,
-      betterPrice: betterPriceNum,
-      bestOptionId: bestUnit.id,
-      bestPrice: bestPriceNum,
-      introductoryPrice: Math.round(goodPriceNum * 0.8),
-      concessions: tourConcessions || 'First month setup fees completely waived ($150 value)',
-      status: 'Sent',
-      validUntil: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      details: `Auto-generated proposal based on tour logged on ${new Date().toISOString().split('T')[0]}.`
-    }
-
-    setProposals(prev => [newProposal, ...prev])
-
-    // Update Tour Outcome Details
-    setTours(prev => prev.map(t => {
-      if (t.id === loggingTourId) {
-        return {
-          ...t,
-          status: 'Completed' as const,
-          objections: tourObjections,
-          unitsShown: tourShownUnits,
-          proposals: [tourGoodProp, tourBetterProp, tourBestProp].filter(Boolean),
-        }
-      }
-      return t
+    setTours(prev => prev.map(item => item.id !== tour.id ? item : {
+      ...item, status: 'Completed', objections: tourObjections, unitsShown: tourShownUnits,
     }))
-
-    // Advance Lead Pipeline Stage to Agreement/Proposal Sent
-    setLeads(prev => prev.map(l => {
-      if (l.id === tour.leadId) {
-        return {
-          ...l,
-          status: 'Agreement/Proposal Sent',
-          history: [
-            ...(l.history || []),
-            { date: new Date().toISOString().split('T')[0], action: 'Tour Completed & Logged', note: `Toured workspace. Objections: ${tourObjections.join(', ') || 'None'}. Units Shown: ${tourShownUnits.join(', ')}.` },
-            { date: new Date().toISOString().split('T')[0], action: 'Agreement/Proposal Sent', note: `Post-tour 3-tier proposal automatically compiled & dispatched. Good: $${goodPriceNum}, Better: $${betterPriceNum}, Best: $${bestPriceNum}. Concessions: ${tourConcessions || 'No setup fees'}.` }
-          ],
-        }
-      }
-      return l
+    setLeads(prev => prev.map(lead => {
+      if (lead.id !== tour.leadId) return lead
+      const status = ['Tour Scheduled', 'Tour Confirmed'].includes(lead.status) && !isEventLead(lead)
+        ? 'Tour Completed' : lead.status
+      return { ...lead, status, history: [...lead.history, {
+        date: crmToday, action: 'Tour Completed',
+        note: 'Spaces shown: ' + (tourShownUnits.join(', ') || 'Not recorded') +
+          '. Objections: ' + (tourObjections.join(', ') || 'None recorded'),
+      }] }
     }))
-
-    // Add dynamic CRM follow-up tasks when a tour is logged
-    const newFollowUpTasks: CrmTask[] = [
-      {
-        id: `task-tour-follow-${Date.now()}-1`,
-        leadId: tour.leadId,
-        title: `Proposal follow-up Call: Address objections (${tourObjections.join(', ') || 'None'})`,
-        completed: false,
-        dueDate: new Date(Date.now() + 1 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 1 day later
-        category: 'Call'
-      },
-      {
-        id: `task-tour-follow-${Date.now()}-2`,
-        leadId: tour.leadId,
-        title: `Proposal negotiation Email: Send customized introductory incentives`,
-        completed: false,
-        dueDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 3 days later
-        category: 'Email'
-      }
-    ]
-    setTasks(prev => [...newFollowUpTasks, ...prev])
-
-    logSystemAction('Tour Logged & Resolved', `Completed tour for ${tour.leadName} and updated pipeline to "Agreement/Proposal Sent". Post-tour multi-tier quote automatically dispatched.`, snapshot)
+    logSystemAction('Tour completed', 'Recorded the tour for ' + tour.leadName, snapshot)
     setLoggingTourId(null)
     setTourShownUnits([])
     setTourObjections([])
-    setTourGoodProp('')
-    setTourBetterProp('')
-    setTourBestProp('')
-    setTourConcessions('')
-    showToast(`Tour outcome logged and proposal draft prepared for ${tour.leadName}.`, 'ok')
+    showToast('Tour completed. Create a quote separately from the lead record.', 'ok')
   }
 
   const handleCompleteTask = (taskId: string) => {
@@ -1574,202 +1458,67 @@ export default function CrmPortal() {
     logSystemAction('CRM Task Completed', `Task completed: "${task.title}" for lead.`)
   }
 
-  const handleSaveProposal = () => {
-    if (!activeProposalLeadId) return
-
-    const goodSelect = document.getElementById('goodOptionSelect') as HTMLSelectElement
-    const goodPrice = document.getElementById('goodPriceInput') as HTMLInputElement
-    const betterSelect = document.getElementById('betterOptionSelect') as HTMLSelectElement
-    const betterPrice = document.getElementById('betterPriceInput') as HTMLInputElement
-    const bestSelect = document.getElementById('bestOptionSelect') as HTMLSelectElement
-    const bestPrice = document.getElementById('bestPriceInput') as HTMLInputElement
-    const introPrice = document.getElementById('introPriceInput') as HTMLInputElement
-    const validUntil = document.getElementById('validUntilInput') as HTMLInputElement
-    const concessions = document.getElementById('concessionsInput') as HTMLInputElement
-    const details = document.getElementById('detailsInput') as HTMLInputElement
-
-    const newProposal: ProposalQuote = {
-      id: `prop-${Date.now()}`,
-      leadId: activeProposalLeadId,
-      monthlyPrice: Number(betterPrice.value) || 0,
-      goodOptionId: goodSelect.value,
-      goodPrice: Number(goodPrice.value) || 0,
-      betterOptionId: betterSelect.value,
-      betterPrice: Number(betterPrice.value) || 0,
-      bestOptionId: bestSelect.value,
-      bestPrice: Number(bestPrice.value) || 0,
-      introductoryPrice: introPrice.value ? Number(introPrice.value) : undefined,
-      concessions: concessions.value || undefined,
-      status: 'Sent',
-      validUntil: validUntil.value || new Date().toISOString().split('T')[0],
-      details: details.value || 'Custom multi-option pricing proposal.',
-      customLogo: customProposalLogo || undefined,
-      customHero: customProposalHero || undefined
+  const handleSaveProposal = (form: FormData, status: 'Sent' | 'Draft') => {
+    const lead = leads.find(item => item.id === activeProposalLeadId)
+    if (!lead) return
+    const field = (name: string) => String(form.get(name) ?? '').trim()
+    const tiers = (['good', 'better', 'best'] as const).filter(tier => field(tier + 'Price') !== '')
+    if (!tiers.length || ['good', 'better', 'best'].some(tier => field(tier + 'Option') && !field(tier + 'Price'))) {
+      showToast('Enter a monthly rate for at least one option and every selected space.', 'warn')
+      return
     }
-
+    const quote: ProposalQuote = {
+      id: 'prop-' + crypto.randomUUID(), leadId: lead.id, status,
+      monthlyPrice: Number(field('betterPrice') || field(tiers[0] + 'Price')),
+      goodOptionId: field('goodOption'), goodPrice: Number(field('goodPrice')),
+      betterOptionId: field('betterOption'), betterPrice: Number(field('betterPrice')),
+      bestOptionId: field('bestOption'), bestPrice: Number(field('bestPrice')),
+      tiers, introductoryPrice: field('introPrice') ? Number(field('introPrice')) : undefined,
+      validUntil: field('validUntil'), concessions: field('concessions'), details: field('details'),
+      customLogo: customProposalLogo || undefined, customHero: customProposalHero || undefined,
+    }
     setCustomProposalLogo('')
     setCustomProposalHero('')
-
-    setProposals(prev => [newProposal, ...prev])
-
-    // Update lead pipeline stage to 'Agreement/Proposal Sent'
-    setLeads(prev => prev.map(lead => {
-      if (lead.id === activeProposalLeadId) {
-        return {
-          ...lead,
-          status: 'Agreement/Proposal Sent',
-          history: [
-            ...(lead.history || []),
-            {
-              date: new Date().toISOString().split('T')[0],
-              action: 'Agreement/Proposal Sent',
-              note: `Generated 3-Tier Multi-Option Proposal. Good: ${Number(goodPrice.value)}, Better: ${Number(betterPrice.value)}, Best: ${Number(bestPrice.value)}. Concessions: ${concessions.value || 'None'}.`
-            }
-          ]
-        }
-      }
-      return lead
-    }))
-
-    // Add automatic follow-up tasks when a proposal is sent
-    const newTasks: CrmTask[] = [
-      {
-        id: `task-follow-${Date.now()}-1`,
-        leadId: activeProposalLeadId,
-        title: `Proposal follow-up Call: Check in with lead on multi-tier quote options`,
-        completed: false,
-        dueDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        category: 'Call'
-      },
-      {
-        id: `task-follow-${Date.now()}-2`,
-        leadId: activeProposalLeadId,
-        title: `Proposal negotiation Email: Send customized introductory incentives`,
-        completed: false,
-        dueDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        category: 'Email'
-      }
-    ]
-    setTasks(prev => [...newTasks, ...prev])
-
-    dispatchOutboundWebhook('proposal.created', newProposal)
-    logSystemAction('Proposal Created', `Generated 3-tier custom pricing proposal for lead.`, { leads })
+    setProposals(prev => [quote, ...prev])
+    recordQuoteAction(quote, status)
+    dispatchOutboundWebhook('proposal.created', quote)
     setActiveProposalLeadId(null)
-    showToast('Multi-tier proposal saved and follow-up tasks queued.', 'ok')
   }
 
-  const handleUpdateProposalStatus = (proposalId: string, newStatus: 'Accepted' | 'Declined') => {
-    const prop = proposals.find(p => p.id === proposalId)
-    if (!prop) return
-
-    setProposals(prev => prev.map(p => p.id === proposalId ? { ...p, status: newStatus } : p))
-
-    // Update associated lead stage/status if accepted
+  const recordQuoteAction = (quote: ProposalQuote, status: ProposalQuote['status']) => {
+    const sent = status === 'Sent'
+    const action = sent ? 'Proposal sent externally' : 'Proposal ' + status
     setLeads(prev => prev.map(lead => {
-      if (lead.id === prop.leadId) {
-        const nextStatus = newStatus === 'Accepted' ? 'Agreement / Contract' : lead.status
-        return {
-          ...lead,
-          status: nextStatus,
-          history: [
-            ...(lead.history || []),
-            { 
-              date: new Date().toISOString().split('T')[0], 
-              action: `Proposal ${newStatus}`, 
-              note: `Multi-tier proposal has been marked as ${newStatus} by the prospect. Concessions: ${prop.concessions || 'None'}.` 
-            }
-          ]
-        }
+      if (lead.id !== quote.leadId) return lead
+      let stage = lead.status
+      if (isOpenLead(lead)) {
+        if (sent) stage = isEventLead(lead) ? 'Quote Sent' : 'Agreement/Proposal Sent'
+        if (status === 'Accepted') stage = isEventLead(lead) ? 'Booked' : 'Retainer/Deposit Pending'
       }
-      return lead
+      return { ...lead, status: stage, history: [...lead.history, {
+        date: crmToday, action, note: 'Recorded by staff. Quote reference ' + quote.id,
+      }] }
     }))
-
-    if (newStatus === 'Accepted') {
-      dispatchOutboundWebhook('proposal.accepted', { proposalId, leadId: prop.leadId, status: 'Accepted' })
+    if (sent) {
+      const due = new Date(crmToday + 'T12:00:00Z')
+      due.setUTCDate(due.getUTCDate() + 2)
+      const task: CrmTask = {
+        id: 'follow-' + quote.id, leadId: quote.leadId, category: 'Call', completed: false,
+        title: 'Follow up on the quote', dueDate: due.toISOString().slice(0, 10),
+      }
+      setTasks(prev => prev.some(item => item.id === task.id) ? prev : [task, ...prev])
     }
-    logSystemAction('Proposal Status Changed', `Proposal ${proposalId} status updated to ${newStatus}.`)
+    logSystemAction(action, 'Staff recorded the status of ' + quote.id)
+    showToast(sent ? 'Marked as sent externally. Follow-up added.' : action, 'ok')
   }
 
-  const handleAcceptAndSignProposal = (selectedTier: 'good' | 'better' | 'best') => {
-    if (!signatureLeadId) return;
-
-    // Find active proposal for the lead
-    const prop = proposals.find(p => p.leadId === signatureLeadId && p.status === 'Sent');
-    if (!prop) {
-      showToast('No active sent proposal found for this lead.', 'warn');
-      return;
-    }
-
-    const price = selectedTier === 'good' ? prop.goodPrice : selectedTier === 'best' ? prop.bestPrice : prop.betterPrice;
-    const unitId = selectedTier === 'good' ? prop.goodOptionId : selectedTier === 'best' ? prop.bestOptionId : prop.betterOptionId;
-    const unit = inventory.find(i => i.id === unitId);
-
-    // 1. Update proposal status to 'Accepted'
-    setProposals(prev => prev.map(p => p.id === prop.id ? { ...p, status: 'Accepted' } : p));
-
-    // 2. Set associated inventory status to 'Occupied'
-    if (unit) {
-      setInventory(prev => prev.map(u => u.id === unit.id ? { ...u, status: 'Occupied' } : u));
-    }
-
-    // 3. Move lead stage to 'Won - Active Member'
-    setLeads(prev => prev.map(lead => {
-      if (lead.id === signatureLeadId) {
-        return {
-          ...lead,
-          status: 'Won - Active Member',
-          history: [
-            ...(lead.history || []),
-            {
-              date: new Date().toISOString().split('T')[0],
-              action: 'Contract Signed & Won',
-              note: `Prospect digitally signed contract for ${unit?.name || 'Selected Suite'} at $${price}/mo. Signed Name: "${signatureNameInput}".`
-            },
-            {
-              date: new Date().toISOString().split('T')[0],
-              action: 'Kisi Access Provisioned',
-              note: `Automated Kisi Cloud Sync: Door access credential keys successfully activated for ${lead.name} (${lead.company}).`
-            }
-          ]
-        };
-      }
-      return lead;
-    }));
-
-    // 4. Add automated tasks for onboarding
-    const onboardingTasks: CrmTask[] = [
-      {
-        id: `task-onb-${Date.now()}-1`,
-        leadId: signatureLeadId,
-        title: `Member Onboarding: Hand off physical Kisi keys & walk through brewhouse lounge`,
-        completed: false,
-        dueDate: new Date().toISOString().split('T')[0],
-        category: 'Tour'
-      },
-      {
-        id: `task-onb-${Date.now()}-2`,
-        leadId: signatureLeadId,
-        title: `Finance Audit: Send Stripe recurring membership invoice & verify first month deposit`,
-        completed: false,
-        dueDate: new Date().toISOString().split('T')[0],
-        category: 'Proposal'
-      }
-    ];
-    setTasks(prev => [...onboardingTasks, ...prev]);
-
-    // 5. System log and Webhook dispatcher
-    dispatchOutboundWebhook('proposal.accepted', { proposalId: prop.id, leadId: signatureLeadId, tier: selectedTier, price, signedBy: signatureNameInput });
-    logSystemAction('Contract Finalized', `Lead ${signatureLeadId} accepted the proposal. Electronic signature: "${signatureNameInput}". Mapped inventory ${unit?.name || 'Unknown'} to Occupied. Automated Kisi access synced.`, { proposals, inventory, leads });
-
-    // Show celebration state in drawer!
-    setCelebrationState(true);
-    setTimeout(() => {
-      setCelebrationState(false);
-      setIsSignatureDrawerOpen(false);
-      setSignatureLeadId(null);
-      setSignatureNameInput('');
-    }, 4000);
-  };
+  const handleUpdateProposalStatus = (proposalId: string, status: 'Sent' | 'Accepted' | 'Declined') => {
+    const quote = proposals.find(item => item.id === proposalId)
+    if (!quote || quote.status !== (status === 'Sent' ? 'Draft' : 'Sent')) return
+    setProposals(prev => prev.map(item => item.id === proposalId ? { ...item, status } : item))
+    recordQuoteAction(quote, status)
+    if (status === 'Accepted') dispatchOutboundWebhook('proposal.accepted', { proposalId, leadId: quote.leadId, status })
+  }
 
   // Add new lead manually
   const handleAddManualLead = (e: React.FormEvent) => {
@@ -1827,24 +1576,25 @@ export default function CrmPortal() {
     setDraftMessageType(type)
     setSelectedLeadId(lead.id)
     
-    const intro = type === 'email' 
-      ? `Subject: Tour and Flexible Space Vacancies at ${currentLoc.name}\n\nHi ${lead.name},\n`
-      : `Hi ${lead.name}, `
-
-    if (lead.interest === 'Private Office') {
-      setAiDraftMessage(`${intro}Thanks for reaching out about a Private Office at ${currentLoc.name}! We have dynamic suites opening up in June that perfectly host teams of ${lead.teamSize || 4}. 
-
-I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do you have 15 minutes to spare to inspect the offices?\n\nBest,\nCM Team`)
-    } else {
-      setAiDraftMessage(`${intro}Great speaking with you regarding our ${lead.interest} plans at ${currentLoc.name}! Our packages offer premium business presence, mail sorting, and meeting room access without the long lease lock-in.\n\nAre you available for a quick phone consult or virtual tour this week?\n\nBest,\nCM Team`)
-    }
+    const location = leadLocationName(lead, locations)
+    const place = location ? ' at ' + location : ''
+    const subject = type === 'email' ? 'Subject: Your workspace inquiry' + place + '\n\n' : ''
+    const interest = lead.interest || 'workspace options'
+    setAiDraftMessage(subject + 'Hi ' + lead.name + ',\n\nThanks for asking about ' + interest + place +
+      '. What dates and times would work for a visit? I can check availability and follow up with options.')
   }
 
-  const handleSendDraftResponse = () => {
+  const handleSendDraftResponse = async () => {
     if (!selectedLeadId || !aiDraftMessage) return
     const lead = leads.find(l => l.id === selectedLeadId)
     if (!lead) return
 
+    try {
+      await navigator.clipboard.writeText(aiDraftMessage)
+    } catch {
+      showToast('Clipboard unavailable. Select the draft and copy it manually.', 'warn')
+      return
+    }
     const snapshot = { leads }
     setLeads(prev => prev.map(l => {
       if (l.id === selectedLeadId) {
@@ -1857,26 +1607,38 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
     }))
 
     logSystemAction('Reply Draft Copied', `Copied a ${draftMessageType} reply draft for ${lead.name}. Not sent by SellSpace.`, snapshot)
-    navigator.clipboard?.writeText(aiDraftMessage).catch(() => undefined)
     setAiDraftMessage(null)
     showToast(`Draft copied to clipboard. Paste it into your ${draftMessageType === 'sms' ? 'messaging app' : 'email client'} to send.`, 'ok')
   }
+
+  if (loadError) return (
+    <main className="crm-app crm-auth"><section className="crm-auth-card">
+      <h1>Workspace unavailable</h1><p role="alert">{loadError}</p>
+      <button className="button" onClick={() => window.location.reload()}>Reload workspace</button>
+      <button className="button" onClick={handleSignOut}>Sign out</button>
+    </section></main>
+  )
+  if (!isHydrated) return <p role="status">Loading workspace…</p>
 
   return (
     <div className="crm-app" style={{ display: 'flex', flexDirection: 'column', height: '100dvh', width: '100%', overflow: 'hidden' }}>
       {isDemoPresentationMode && (
         <div className="crm-demo-banner" role="status">
-          <span>Demo workspace. Sample data only. Nothing here is saved.</span>
+          <span>Demo workspace. Sample data only. {window.location.pathname.startsWith('/demo') ? 'Refresh to reset.' : 'Changes stay in this browser.'}</span>
           <button
             type="button"
             onClick={() => {
+              if (window.location.pathname.startsWith('/demo')) {
+                window.location.assign(supabase ? '/app' : sourceRepositoryUrl)
+                return
+              }
               setIsDemoPresentationMode(false);
-              localStorage.setItem('sellspace_demo_mode', 'false');
+              workspaceStorage.setItem('sellspace_demo_mode', 'false');
               showToast('Exiting demo mode and loading your workspace.', 'info');
               window.location.reload();
             }}
           >
-            Make this my live workspace
+            {window.location.pathname.startsWith('/demo') ? (supabase ? 'Open workspace' : 'Get the source code') : 'Exit sample mode'}
           </button>
         </div>
       )}
@@ -1916,7 +1678,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
 
         {/* Workspace Quick Location Switch */}
         <div className="location-switcher">
-          <label htmlFor="crm-location-select">Location</label>
+          <label htmlFor="crm-location-select">Default location</label>
           <select
             id="crm-location-select"
             value={selectedLocIndex}
@@ -1942,7 +1704,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
 {/* Occupancy from recorded inventory */}
         <div className="sidebar-footer">
           <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 500 }}>
-            <span>Occupancy</span>
+            <span>Overall occupancy</span>
             <span className="tnum">{occupancyStats.totalCapable > 0 ? `${occupancyStats.overallOccupancyPercent}%` : 'No inventory'}</span>
           </div>
           <div className="crm-meter" aria-hidden="true">
@@ -2007,16 +1769,20 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
                 className="button small crm-demo-toggle"
                 aria-pressed={isDemoPresentationMode}
                 onClick={() => {
+                  if (window.location.pathname.startsWith('/demo')) {
+                    window.location.reload()
+                    return
+                  }
                   const newMode = !isDemoPresentationMode
                   setIsDemoPresentationMode(newMode)
-                  localStorage.setItem('sellspace_demo_mode', newMode ? 'true' : 'false')
+                  workspaceStorage.setItem('sellspace_demo_mode', newMode ? 'true' : 'false')
                   if (newMode) {
                     loadPremiumDemoWorkspace()
                   } else {
                     window.location.reload()
                   }
                 }}
-                title="Load or unload the synthetic sample workspace"
+                title={window.location.pathname.startsWith('/demo') ? 'Reset sample workspace' : 'Toggle sample workspace'}
               >
                 {isDemoPresentationMode ? 'Sample data' : 'Load sample data'}
               </button>
@@ -2035,7 +1801,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
         {saveError ? (
           <div className="crm-badge tone-danger" role="alert" style={{ height: 'auto', padding: '8px 10px', marginBottom: '12px', whiteSpace: 'normal', display: 'flex', justifyContent: 'space-between', gap: '10px', width: '100%' }}>
             <span>{saveError}</span>
-            <button type="button" className="button small" onClick={() => setSaveError(null)}>Dismiss</button>
+            <button type="button" className="button small" onClick={() => writer.current?.retry()}>Retry save</button>
           </div>
         ) : null}
 
@@ -2080,6 +1846,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
         {/* 2. Leads Inbox */}
         {activeTab === 'leads' && (
           <LeadsView
+            isSample={isSandbox}
             leads={leads}
             setLeads={setLeads}
             tours={tours}
@@ -2528,12 +2295,14 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
 
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
                             <span style={{ fontSize: '10px', color: 'var(--muted)' }}>
-                              Secrets are sent to the server and stored in the workspace vault. They are not kept in this browser.
+                              {isSandbox ? 'Sample workspace. Do not enter real credentials.' : 'Credentials require an encryption key on the server.'}
                             </span>
                             <button 
                               type="button"
                               className="button small primary"
+                              disabled={isSandbox}
                               onClick={async () => {
+                                if (isSandbox) return
                                 // Save secrets securely via server-side vault proxy rather than raw localStorage
                                 const headers = await getApiAuthHeaders();
                                 fetch('/api/vault', {
@@ -2561,8 +2330,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
                                     showToast(`${item.name} credentials saved to workspace vault.`, 'ok');
                                     setActiveConfigConnector(null);
                                   } else {
-                                    showToast(`${item.name} settings saved in sample mode.`, 'info');
-                                    setActiveConfigConnector(null);
+                                    showToast(data.message || 'Could not save credentials. Check the server configuration.', 'warn');
                                   }
                                 })
                                 .catch(() => {
@@ -2632,7 +2400,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
                       type="button"
                       className="button small primary"
                       onClick={async () => {
-                        if (!zapierWebhookUrl) {
+                        if (isSandbox || !zapierWebhookUrl) {
                           showToast('Enter a webhook URL first.', 'warn');
                           return;
                         }
@@ -2804,7 +2572,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
           <div className="crm-modal-body" style={{ fontSize: '13px', color: 'var(--c-text-2)', lineHeight: 1.55 }}>
             {legalModal === 'security' ? (
               <p style={{ margin: 0 }}>
-                Each workspace is isolated by Postgres row-level security (RLS) keyed on the workspace ID, and provider credentials are restricted to owners and server-side API handlers. Storing a provider credential does not enable live sync. Sample mode runs in browser storage only.
+                Each workspace is isolated by Postgres row-level security (RLS) keyed on the workspace ID, and provider credentials are restricted to owners and server-side API handlers. Storing a provider credential does not enable live sync. The public demo resets when you refresh.
               </p>
             ) : (
               <p style={{ margin: 0 }}>
@@ -3017,7 +2785,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
               onClick={() => {
                 setIsOnboardingComplete(true)
                 setOnboardingStep(null)
-                localStorage.setItem('sellspace_onboarding_complete', 'true')
+                workspaceStorage.setItem('sellspace_onboarding_complete', 'true')
               }}
             >
               Skip for now
@@ -3169,14 +2937,14 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
         <div className="wizard-overlay">
           <div className="wizard-modal" style={{ maxWidth: '520px' }}>
             <header>
-              <h2>Log completed Tour Details</h2>
-              <button type="button" className="close-btn" onClick={() => setLoggingTourId(null)}>×</button>
+              <h2>Log tour outcome</h2>
+              <button type="button" className="close-btn" onClick={() => { setLoggingTourId(null); setTourShownUnits([]); setTourObjections([]) }}>×</button>
             </header>
             <div className="wizard-body">
-              <p>Record prospect feedback and proposed inventory shown to draft follow-ups.</p>
+              <p>Record the visit and feedback. You can prepare a quote separately on the lead record.</p>
               
               <label>
-                Available Vacant Units Shown
+                Spaces shown
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', margin: '6px 0' }}>
                   {inventory.filter(i => i.type.includes('Office') || i.type.includes('Desk')).map(i => {
                     const active = tourShownUnits.includes(i.name)
@@ -3215,29 +2983,10 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
                 </div>
               </label>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginTop: '12px' }}>
-                <label>
-                  "Good" Option Pricing
-                  <input type="text" value={tourGoodProp} onChange={e => setTourGoodProp(e.target.value)} placeholder="e.g. Desk D01 at $399/mo" />
-                </label>
-                <label>
-                  "Better" Option Pricing
-                  <input type="text" value={tourBetterProp} onChange={e => setTourBetterProp(e.target.value)} placeholder="e.g. Office 103 at $1100/mo" />
-                </label>
-                <label>
-                  "Best" Option Pricing
-                  <input type="text" value={tourBestProp} onChange={e => setTourBestProp(e.target.value)} placeholder="e.g. Office 101 at $1800/mo" />
-                </label>
-              </div>
-
-              <label style={{ display: 'block', marginTop: '12px' }}>
-                Waived Concession Incentives
-                <input type="text" value={tourConcessions} onChange={e => setTourConcessions(e.target.value)} placeholder="e.g. Waived setup fees and $100 off first month deposit" />
-              </label>
             </div>
             <footer>
-              <button className="button" type="button" onClick={() => setLoggingTourId(null)}>Cancel</button>
-              <button className="button primary" type="button" onClick={handleLogTourOutcome}>Save & Resolve Tour</button>
+              <button className="button" type="button" onClick={() => { setLoggingTourId(null); setTourShownUnits([]); setTourObjections([]) }}>Cancel</button>
+              <button className="button primary" type="button" onClick={handleLogTourOutcome}>Complete tour</button>
             </footer>
           </div>
         </div>
@@ -3258,195 +3007,7 @@ I'd love to invite you for an In-Person tour today at 2:00 PM or tomorrow. Do yo
         />
       )}
 
-      {/* Prospect Digital Signature Contract Drawer overlay */}
-      {isSignatureDrawerOpen && signatureLeadId && (() => {
-        const lead = leads.find(l => l.id === signatureLeadId)
-        const prop = proposals.find(p => p.leadId === signatureLeadId && p.status === 'Sent')
-        if (!lead || !prop) return null
 
-        const goodUnit = inventory.find(i => i.id === prop.goodOptionId)
-        const betterUnit = inventory.find(i => i.id === prop.betterOptionId)
-        const bestUnit = inventory.find(i => i.id === prop.bestOptionId)
-
-        return (
-          <div className="wizard-overlay" style={{ zIndex: 1100 }}>
-            <div className="wizard-modal" style={{ maxWidth: '580px', borderRadius: '16px', overflow: 'hidden', padding: 0, border: '1px solid var(--line)' }}>
-              {/* Header hero photo background */}
-              <div style={{ 
-                height: '120px', 
-                background: prop.customHero ? `linear-gradient(to bottom, rgba(0,0,0,0.3), rgba(0,0,0,0.75)), url(${prop.customHero}) center/cover no-repeat` : 'linear-gradient(135deg, var(--green-dark), var(--green))',
-                display: 'flex', 
-                flexDirection: 'column', 
-                justifyContent: 'flex-end', 
-                padding: '20px',
-                color: '#fff',
-                position: 'relative'
-              }}>
-                <button type="button" onClick={() => { setIsSignatureDrawerOpen(false); setSignatureLeadId(null); }} style={{ position: 'absolute', top: '12px', right: '16px', border: 'none', background: 'transparent', color: '#fff', fontSize: '24px', cursor: 'pointer', outline: 'none' }}>×</button>
-                {prop.customLogo && <img src={prop.customLogo} style={{ height: '32px', width: 'auto', alignSelf: 'flex-start', background: '#fff', borderRadius: '4px', padding: '2px', marginBottom: '8px' }} />}
-                <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '950', textShadow: '0 1px 2px rgba(0,0,0,0.4)' }}>Review & Sign Membership Contract</h2>
-                <span style={{ fontSize: '12.5px', opacity: 0.9, textShadow: '0 1px 2px rgba(0,0,0,0.4)' }}>Prepared for {lead.name} ({lead.company || 'Individual'})</span>
-              </div>
-
-              {celebrationState ? (
-                <div style={{ padding: '40px 24px', textAlign: 'center', display: 'grid', gap: '16px', background: '#fff' }}>
-                  <h3 style={{ fontSize: '22px', fontWeight: '950', color: 'var(--green-dark)', margin: 0 }}>Signature recorded</h3>
-                  <p style={{ fontSize: '14.5px', color: 'var(--muted)', margin: 0 }}>
-                    The signed agreement is saved on this lead.
-                  </p>
-                  
-                  {/* Kisi Access Provisioned notification panel */}
-                  <div style={{ background: '#effaf4', border: '1px solid var(--green)', padding: '16px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '14px', textAlign: 'left', marginTop: '12px' }}>
-                    <div>
-                      <strong style={{ fontSize: '13.5px', color: 'var(--green-dark)', display: 'block' }}>No access credentials issued</strong>
-                      <span style={{ fontSize: '12px', color: 'var(--muted)' }}>
-                        SellSpace recorded the typed signature only. It does not issue door keys or contact Kisi. Set up access in your access-control system.
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div style={{ padding: '20px', display: 'grid', gap: '16px', background: '#fff' }}>
-                  {/* Select Membership Tier to sign */}
-                  <div>
-                    <label style={{ fontSize: '12px', fontWeight: '900', color: 'var(--muted)', textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}>Choose Pricing Tier to Sign:</label>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
-                      {/* Good option */}
-                      <button 
-                        type="button"
-                        onClick={() => setSelectedSignatureTier('good')}
-                        style={{ 
-                          border: selectedSignatureTier === 'good' ? '2.5px solid var(--green)' : '1px solid var(--line)', 
-                          borderRadius: '10px', 
-                          padding: '12px 8px', 
-                          background: selectedSignatureTier === 'good' ? 'var(--green-soft)' : '#fff',
-                          cursor: 'pointer',
-                          display: 'grid',
-                          gap: '4px',
-                          textAlign: 'center',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        <span style={{ fontSize: '9px', fontWeight: '800', color: 'var(--muted)' }}>GOOD TIER</span>
-                        <strong style={{ fontSize: '12px', color: 'var(--charcoal)' }}>{goodUnit?.name || 'Desk'}</strong>
-                        <span style={{ fontSize: '14px', fontWeight: '950', color: 'var(--green-dark)' }}>${prop.goodPrice}/mo</span>
-                      </button>
-
-                      {/* Better option */}
-                      <button 
-                        type="button"
-                        onClick={() => setSelectedSignatureTier('better')}
-                        style={{ 
-                          border: selectedSignatureTier === 'better' ? '2.5px solid var(--aqua)' : '1px solid var(--line)', 
-                          borderRadius: '10px', 
-                          padding: '12px 8px', 
-                          background: selectedSignatureTier === 'better' ? 'var(--aqua-soft)' : '#fff',
-                          cursor: 'pointer',
-                          display: 'grid',
-                          gap: '4px',
-                          textAlign: 'center',
-                          transition: 'all 0.15s ease',
-                          position: 'relative'
-                        }}
-                      >
-                        <span style={{ position: 'absolute', top: '-8px', left: '50%', transform: 'translateX(-50%)', background: 'var(--aqua)', color: '#fff', fontSize: '8px', padding: '1px 5px', borderRadius: '4px', fontWeight: '800' }}>BEST VALUE</span>
-                        <span style={{ fontSize: '9px', fontWeight: '800', color: 'var(--muted)' }}>BETTER TIER</span>
-                        <strong style={{ fontSize: '12px', color: 'var(--charcoal)' }}>{betterUnit?.name || 'Office 103'}</strong>
-                        <span style={{ fontSize: '14px', fontWeight: '950', color: 'var(--aqua-dark)' }}>${prop.betterPrice}/mo</span>
-                      </button>
-
-                      {/* Best option */}
-                      <button 
-                        type="button"
-                        onClick={() => setSelectedSignatureTier('best')}
-                        style={{ 
-                          border: selectedSignatureTier === 'best' ? '2.5px solid var(--green)' : '1px solid var(--line)', 
-                          borderRadius: '10px', 
-                          padding: '12px 8px', 
-                          background: selectedSignatureTier === 'best' ? 'var(--green-soft)' : '#fff',
-                          cursor: 'pointer',
-                          display: 'grid',
-                          gap: '4px',
-                          textAlign: 'center',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        <span style={{ fontSize: '9px', fontWeight: '800', color: 'var(--muted)' }}>BEST TIER</span>
-                        <strong style={{ fontSize: '12px', color: 'var(--charcoal)' }}>{bestUnit?.name || 'Office 101'}</strong>
-                        <span style={{ fontSize: '14px', fontWeight: '950', color: 'var(--green-dark)' }}>${prop.bestPrice}/mo</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Simulated Terms and Agreement */}
-                  <div style={{ border: '1px solid var(--line)', borderRadius: '8px', padding: '12px', background: '#fafafa', fontSize: '12px', color: 'var(--muted)', maxHeight: '110px', overflowY: 'auto' }}>
-                    <h5 style={{ margin: '0 0 6px', color: 'var(--charcoal)', fontSize: '12.5px', fontWeight: '900' }}>12-Month SellSpace Serviced Membership Agreement</h5>
-                    <p style={{ margin: '0 0 8px' }}>This legally binding contract governs access to and occupancy of flex workspace inventory units at the SellSpace Northeast location.</p>
-                    <p style={{ margin: '0 0 8px' }}><strong>Payment Terms:</strong> Monthly recurring membership dues are billed via Stripe Checkout automatically. Standard setup fee is waived in accordance with concessions: <em>{prop.concessions || 'None'}</em>.</p>
-                    <p style={{ margin: 0 }}><strong>Kisi Access Keys:</strong> Door credentials are active for the authorized company team size of {lead.teamSize} members. Key sharing violates terms.</p>
-                  </div>
-
-                  {/* Interactive Cursive Typed Sign & Drawing Block */}
-                  <div style={{ display: 'grid', gap: '10px' }}>
-                    <label style={{ display: 'grid', gap: '4px', fontSize: '12.5px', fontWeight: '800' }}>
-                      Type Full Name to Sign Contract
-                      <input 
-                        type="text" 
-                        value={signatureNameInput} 
-                        onChange={e => setSignatureNameInput(e.target.value)} 
-                        placeholder="Sarah Jenkins"
-                        style={{ padding: '8px', border: '1px solid var(--line)', borderRadius: '6px', fontSize: '13px', outline: 'none' }}
-                      />
-                    </label>
-
-                    {/* Pre-drawn Cursive Cursive representation preview */}
-                    {signatureNameInput && (
-                      <div style={{ 
-                        border: '1px dashed var(--green)', 
-                        background: '#effcf4', 
-                        padding: '10px 14px', 
-                        borderRadius: '6px', 
-                        fontFamily: '"Caveat", "Brush Script MT", cursive', 
-                        fontSize: '26px', 
-                        color: 'var(--green-dark)',
-                        textAlign: 'center',
-                        boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.02)'
-                      }}>
-                        {signatureNameInput}
-                      </div>
-                    )}
-
-                    {/* Simulated Draw Signature Block */}
-                    <div style={{ border: '1px solid var(--line)', borderRadius: '8px', height: '80px', background: '#fafafa', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Optional: click and drag inside this box to draw your signature</span>
-                      <svg style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}>
-                        {/* A beautiful pre-rendered signature line path showing up after typing */}
-                        {signatureNameInput && (
-                          <path d="M 50,55 C 100,20 180,75 250,30 C 290,10 320,40 370,25" fill="none" stroke="rgba(0, 166, 81, 0.4)" strokeWidth="2.5" />
-                        )}
-                      </svg>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid var(--line)', paddingTop: '14px', marginTop: '6px' }}>
-                    <button className="button" type="button" onClick={() => { setIsSignatureDrawerOpen(false); setSignatureLeadId(null); }}>Cancel</button>
-                    <button 
-                      className="button primary" 
-                      type="button" 
-                      onClick={() => handleAcceptAndSignProposal(selectedSignatureTier)}
-                      disabled={!signatureNameInput.trim()}
-                      style={{ fontWeight: '950', background: 'var(--green)', boxShadow: '0 4px 12px rgba(0, 166, 81, 0.2)', border: 'none', color: '#fff', cursor: 'pointer' }}
-                    >
-                      Submit Digital Signature
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )
-      })()}
-    
     </div>
   )
 }

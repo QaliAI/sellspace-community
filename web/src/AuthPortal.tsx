@@ -10,6 +10,7 @@ interface AuthPortalProps {
 }
 
 export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPortalProps) {
+  const [forgot, setForgot] = useState(false)
   const [isSignUp, setIsSignUp] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -32,6 +33,16 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
       if (!supabase) {
         setErrorMessage('Accounts are not set up on this copy yet. Add your Supabase keys (see docs/INSTALL.md), or open the sample workspace.')
         setLoading(false)
+        return
+      }
+
+      if (forgot) {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: new URL('/app', window.location.origin).href,
+        })
+        if (error) throw error
+        setForgot(false)
+        setStatusMessage('If your account exists, check your inbox for a reset link.')
         return
       }
 
@@ -142,7 +153,7 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
     }
   }
 
-  const title = brandedWorkspace
+  const title = forgot ? 'Reset password' : brandedWorkspace
     ? `Sign in to ${brandedWorkspace.name}`
     : isSignUp ? (invitePending ? 'Create your account' : 'Create your workspace') : 'Sign in'
 
@@ -203,7 +214,7 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
               onChange={e => setEmail(e.target.value)}
             />
           </label>
-          <label className="crm-field">
+          {!forgot && <label className="crm-field">
             Password
             <input
               className="crm-input"
@@ -213,9 +224,9 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
               value={password}
               onChange={e => setPassword(e.target.value)}
             />
-          </label>
+          </label>}
           <button className="button primary" type="submit" disabled={loading}>
-            {loading
+            {forgot ? 'Email reset link' : loading
               ? (isSignUp ? 'Creating your account…' : 'Signing in…')
               : (isSignUp ? (invitePending ? 'Create account' : 'Create workspace') : 'Sign in')}
           </button>
@@ -223,7 +234,13 @@ export default function AuthPortal({ onAuthSuccess, brandedWorkspace }: AuthPort
         </form>
 
         <div className="crm-auth-switch">
-          {isSignUp ? (
+          {supabase && !isSignUp && <button type="button" onClick={() => {
+            setForgot(!forgot)
+            setPassword('')
+            setStatusMessage('')
+            setErrorMessage('')
+          }}>{forgot ? 'Back to sign in' : 'Forgot password?'}</button>}
+          {forgot ? null : isSignUp ? (
             <>Already have an account? <button type="button" onClick={() => setIsSignUp(false)}>Sign in instead</button></>
           ) : (
             <>New here? <button type="button" onClick={() => setIsSignUp(true)}>{invitePending ? 'Create an account' : 'Create a workspace'}</button></>

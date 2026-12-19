@@ -119,6 +119,12 @@ Community CI also verifies a fresh install with email confirmation. It runs Post
 3. Apply any migration in `web/supabase/migrations/` that your database has not had, in filename order. Migrations in this repository are written to be safe to re-run, but read each one first.
 4. Redeploy the API and frontend together. Run `npm run test:api` before deploying.
 
+## Provider credentials in 0.2.1
+
+Before saving provider settings, generate a key once with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Store it as `SELLSPACE_VAULT_KEY` on the API server only. Use the same value across deployments of this installation. Never commit it, prefix it with VITE or replace it without re-encrypting the records. Losing the key prevents reading encrypted settings.
+
+New saves encrypt each provider field with AES-256-GCM. Existing plaintext fields remain readable until a workspace owner saves the integration settings again. Earlier backups still contain those values. The outbound webhook URL is a separate branding setting and is outside this vault.
+
 ## Backup and restore
 
 SellSpace keeps all workspace data in Postgres. Back up the `public` schema (CRM data) and the `auth` schema (user accounts) together; one without the other leaves workspaces without owners or users without workspaces.
@@ -126,5 +132,5 @@ SellSpace keeps all workspace data in Postgres. Back up the `public` schema (CRM
 - Hosted Supabase: use the project's scheduled backups, and take a manual `pg_dump` before upgrades: `pg_dump --format=custom --schema=public --schema=auth "<connection string>" > sellspace.dump`
 - Local stack: the same command against `LOCAL_DB_URL`. This stack is for evaluation and development. Both `--reset` and the stop command discard its data.
 - Restore into an empty project with `pg_restore --clean --if-exists --no-owner --dbname "<connection string>" sellspace.dump`, then sign in and confirm a workspace's leads load.
-- Provider credentials are stored in `operator_vault` in plain columns protected by RLS and server-only access. Application-level encryption is not implemented. Treat backups as secret: anyone with a dump has those credentials.
+- Protect database backups and store the separate vault key in your secret manager. Test restoration off the production system before relying on the backup.
 - Browser storage holds UI preferences and the demo workspace only; it is not a backup.

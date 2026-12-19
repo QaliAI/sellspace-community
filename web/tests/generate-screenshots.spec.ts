@@ -7,7 +7,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 test('generate realistic application screenshots for documentation', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
 
-  const releaseScreenshotsDir = path.resolve(__dirname, '../../docs/release/screenshots')
+  const releaseScreenshotsDir = process.env.UPDATE_SCREENSHOTS === '1'
+    ? path.resolve(__dirname, '../../docs/release/screenshots')
+    : test.info().outputPath('screenshots')
 
   const saveScreenshot = async (filename: string) => {
     await page.screenshot({ path: path.join(releaseScreenshotsDir, filename), type: 'jpeg', quality: 88 })

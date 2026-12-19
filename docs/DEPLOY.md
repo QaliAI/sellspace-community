@@ -69,6 +69,8 @@ In Vercel, open the project's **Settings → Domains**, add `crm.yourspace.com`,
 
 ## Optional services (your own accounts, your own bills)
 
+Before storing integration settings, configure the server-only `SELLSPACE_VAULT_KEY` as described in [the install guide](INSTALL.md#provider-credentials-in-021). Keep it separate from the database. The CRM and demo do not need a key if you do not use the vault.
+
 | Service | What it does in SellSpace | Where to set it |
 | --- | --- | --- |
 | Twilio | Staff send a one-off SMS from a lead record | Integrations → Twilio → Add your keys |
@@ -83,7 +85,7 @@ SellSpace never sends a message, charges a card or calls an AI model on its own.
 
 - **Backups**: Supabase keeps daily backups on paid plans. On the free plan, take your own with `pg_dump` (see `docs/INSTALL.md`, Backup and restore). Back up the `public` and `auth` schemas together.
 - **Free plan pauses**: Supabase may pause a free project that sees no activity for about a week. A CRM in daily use stays awake; a paused project can be restored from the Supabase dashboard.
-- **Updates**: when a new SellSpace version is released, sync your fork on GitHub, run any new files in `web/supabase/migrations/` in the SQL Editor in filename order, and Vercel redeploys automatically. Read the release notes first.
+- **Updates**: when a new SellSpace version is released, first back up your database, run any new files in `web/supabase/migrations/` in the SQL Editor in filename order, then sync your fork on GitHub so Vercel deploys the matching client. Read the release notes first.
 
 ## Getting help
 

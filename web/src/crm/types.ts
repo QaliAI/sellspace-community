@@ -13,6 +13,7 @@ export interface Location {
 }
 
 export interface InventoryUnit {
+  locationId?: string
   id: string
   name: string
   type: 'Private Office' | 'Dedicated Desk' | 'Hot Desk' | 'Meeting Room' | 'Event Space' | 'Virtual Office'
@@ -112,6 +113,7 @@ export interface GoogleReview {
 }
 
 export interface ProposalQuote {
+  tiers?: Array<'good' | 'better' | 'best'>
   id: string
   leadId: string
   monthlyPrice: number

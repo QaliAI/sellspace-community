@@ -1,12 +1,12 @@
 # Feature matrix
 
-Updated 2 December 2026. Statuses: VERIFIED (an automated test or a recorded run exercised it against the stated backend), PARTIAL, NOT TESTED, NOT BUILT.
+Updated 19 December 2026. Statuses: VERIFIED (an automated test or a recorded run exercised it against the stated backend), PARTIAL, NOT TESTED, NOT BUILT.
 
 "Local stack" means `npm run local:supabase`: real Postgres, GoTrue auth and PostgREST in Docker, with the real schema, migrations, RLS policies and API handlers. It is not a hosted Supabase project and not production.
 
 | Capability | Status | Evidence and limits |
 | --- | --- | --- |
-| Account creation and sign-in | VERIFIED on local stack | `web/tests/golden-live.spec.ts`: sign-up, then sign-in from a fresh browser. Email confirmation is off in the local stack; with it on, provisioning is deferred to first sign-in (code path not run). |
+| Account creation and sign-in | VERIFIED on local stack | `web/tests/golden-live.spec.ts`: sign-up, then sign-in from a fresh browser. The confirmation-enabled suite verifies the message through a disposable Mailpit inbox. |
 | Workspace provisioning | VERIFIED on local stack | Same test. `/api/sync?action=provision` creates the workspace, owner membership and first location with the service role, and returns an existing workspace instead of creating a second one. |
 | Team invitations | VERIFIED on local stack | `golden-live.spec.ts` creates an invitation and signs in from the copied link. Tokens expire after seven days and are stored as hashes. Staff share the links manually. |
 | New user accepting an invitation | VERIFIED by unit test | An invited person joins the inviting workspace and no workspace is provisioned first (`workspaceInvite.test.mjs`). This was the orphan-workspace defect. |
@@ -17,7 +17,7 @@ Updated 2 December 2026. Statuses: VERIFIED (an automated test or a recorded run
 | Workspace switching | VERIFIED on local stack | `golden-live.spec.ts` switches between two memberships and checks that leads stay scoped. |
 | Sign-out clears tenant state | VERIFIED by code review | `signOutEverywhereLocal` clears the session, mirrored `crm_*` records, the onboarding flag and the last-workspace id. Not exercised by an automated browser test. |
 | Setup wizard | VERIFIED on local stack | Completes without the sample-import step; sample rows never reach a live workspace. |
-| Locations, multi-location | PARTIAL | Created by provisioning and the wizard, persisted. Switching and per-location filtering not exercised by a test. |
+| Locations, multi-location | PARTIAL | Created by provisioning and the wizard, persisted. The default location does not filter workspace-wide totals. The demo tests check preferred-location replies. |
 | Leads: create, edit, qualification fields | VERIFIED on local stack | Product, capacity, budget, source saved and reloaded. Budget, contract, owner and referrer are stored in `customFields`. |
 | Pipeline stage changes | VERIFIED on local stack | Stage select and the tour booking both persist the stage. Drag and drop shares the handler but has no browser drag test. |
 | Tasks | VERIFIED on local stack | Created on the lead, shown after reload and fresh sign-in. |

@@ -36,6 +36,8 @@ test('operator can navigate and interact with the stateful CRM portal at /app', 
   await page.getByRole('button', { name: 'Continue' }).click()
 
   // Step 2: Spaces & Rates
+  await page.getByLabel('Total Suites').fill('1')
+  await page.getByLabel('Starting Rate ($/mo)').first().fill('1250')
   await page.getByRole('button', { name: 'Continue' }).click()
 
   // Step 3: Review & Open Workspace

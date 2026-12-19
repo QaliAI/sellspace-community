@@ -54,7 +54,7 @@ export function SpacesView({
   const [name, setName] = useState('')
   const [type, setType] = useState<InventoryUnit['type']>('Private Office')
   const [capacity, setCapacity] = useState('4')
-  const [monthlyPrice, setMonthlyPrice] = useState('1500')
+  const [monthlyPrice, setMonthlyPrice] = useState('')
   const [status, setStatus] = useState<InventoryUnit['status']>('Available')
 
   const stats = useMemo(() => {
@@ -96,6 +96,7 @@ export function SpacesView({
       status,
     })
     setName('')
+    setMonthlyPrice('')
     setCapacity(type === 'Dedicated Desk' || type === 'Virtual Office' ? '1' : '4')
     setShowAddForm(false)
   }
@@ -193,7 +194,7 @@ export function SpacesView({
                 <span>{type === 'Meeting Room' || type === 'Event Space' ? 'Rate ($/hr)' : 'Monthly rate ($/mo)'}</span>
                 <input
                   type="number"
-                  min={0}
+                  min={0} step="0.01" required
                   className="crm-input"
                   value={monthlyPrice}
                   onChange={e => setMonthlyPrice(e.target.value)}

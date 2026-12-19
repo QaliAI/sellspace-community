@@ -1,3 +1,4 @@
+const { openSecret } = require('../server/providerSecrets');
 /* global console, process, fetch */
 const {
   handleApiError,
@@ -71,14 +72,18 @@ module.exports = async function handler(request, response) {
       }
 
       if (vault) {
-        stripeSecretKey = vault.stripe_secret_key || '';
+        stripeSecretKey = openSecret(workspaceId, 'stripe_secret_key', vault.stripe_secret_key) || '';
       }
 
       const isRealKey = stripeSecretKey && stripeSecretKey.startsWith('sk_') && !stripeSecretKey.includes('mock');
 
       const appOrigin = configuredAppOrigin();
       if (isRealKey && appOrigin) {
-        const depositAmountCents = Math.round((parseFloat(amount) || 1200) * 100);
+        const depositAmountCents = Math.round(Number(amount) * 100);
+        if (!/^\d+(?:\.\d{1,2})?$/.test(String(amount)) || !Number.isSafeInteger(depositAmountCents) || depositAmountCents < 1) {
+          response.status(400).json({ error: 'Enter a positive deposit amount with at most two decimals.' });
+          return;
+        }
         const stripeUrl = 'https://api.stripe.com/v1/checkout/sessions';
 
         const params = new URLSearchParams();

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { operationsContact, sourceRepositoryUrl } from '../../supportContact'
 import type { CustomField, IntegrationConnection, Location } from '../types'
-import { dashboardWidgetOptions } from '../dashboard/DashboardOverview'
+import { dashboardWidgetOptions } from '../dashboard/widgets'
 
 type SettingsPanelProps = {
   currentLocation: Location

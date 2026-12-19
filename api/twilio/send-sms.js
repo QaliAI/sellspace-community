@@ -1,3 +1,4 @@
+const { openSecret } = require('../../server/providerSecrets');
 /* global Buffer, console, fetch */
 const {
   handleApiError,
@@ -49,9 +50,9 @@ module.exports = async function handler(request, response) {
     }
 
     if (vault) {
-      twilioSid = vault.twilio_account_sid || '';
-      twilioToken = vault.twilio_auth_token || '';
-      twilioNum = vault.twilio_number || '';
+      twilioSid = openSecret(workspaceId, 'twilio_account_sid', vault.twilio_account_sid) || '';
+      twilioToken = openSecret(workspaceId, 'twilio_auth_token', vault.twilio_auth_token) || '';
+      twilioNum = openSecret(workspaceId, 'twilio_number', vault.twilio_number) || '';
     }
 
     if (twilioSid && twilioToken && twilioNum) {
